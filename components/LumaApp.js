@@ -11,6 +11,7 @@ import SportPlayerView from "./SportPlayerView";
 import { ACCENTS, themeVars } from "../lib/data";
 import { nextEpisodeOf } from "../lib/episodes";
 import { parseLocation, pathFor } from "../lib/routes";
+import { fetchSportsScheduleClient } from "../lib/sports";
 
 export const CATEGORIES = ["Tout", "Films", "Séries", "Animés"];
 
@@ -98,13 +99,15 @@ export default function LumaApp({
   const [genre, setGenre] = useState(initialRoute.genre || "Tous");
   const [lang, setLang] = useState("vf");
 
-  // Live Sport (API AuraSports via /api/sports)
+  // Live Sport (API AuraSports via /api/sports + repli direct navigateur si l'IP serveur est bloquée)
   const [sportsData, setSportsData] = useState(() =>
-    initialSports
+    initialSports?.ok
       ? { ...initialSports, loaded: true }
       : { matches: [], categories: [], liveCount: 0, fetchedAt: null, ok: true, loaded: false }
   );
-  const [sportsLoading, setSportsLoading] = useState(false);
+  const [sportsLoading, setSportsLoading] = useState(
+    () => !initialSports?.ok && (initialRoute.route === "sports" || initialRoute.route === "sportPlayer")
+  );
   const [sportLeague, setSportLeague] = useState(initialRoute.route === "sports" ? initialRoute.league || "all" : "all");
   const [sportQuery, setSportQuery] = useState(initialRoute.route === "sports" ? initialRoute.query || "" : "");
   const [selectedMatchId, setSelectedMatchId] = useState(initialRoute.route === "sportPlayer" ? initialRoute.matchId : null);
@@ -259,18 +262,14 @@ export default function LumaApp({
   const fetchSports = async ({ silent = false } = {}) => {
     if (!silent) setSportsLoading(true);
     try {
-      const res = await fetch("/api/sports");
-      if (!res.ok) {
-        setSportsData((prev) => ({ ...prev, ok: false, loaded: true }));
-        return;
-      }
-      const data = await res.json();
+      const data = await fetchSportsScheduleClient();
       setSportsData({
         matches: Array.isArray(data.matches) ? data.matches : [],
         categories: Array.isArray(data.categories) ? data.categories : [],
         liveCount: Number(data.liveCount) || 0,
         fetchedAt: data.fetchedAt || Date.now(),
         ok: Boolean(data.ok),
+        error: data.error || null,
         loaded: true,
       });
     } catch {
