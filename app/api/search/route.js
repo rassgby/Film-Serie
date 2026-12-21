@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { fetchVidzyInfo } from "../../../lib/vidzy";
+import { fetchFrembedInfo } from "../../../lib/frembed";
 import { TMDB_KEY } from "../../../lib/tmdb";
 import { genreNamesFromIds } from "../../../lib/genres";
 
@@ -29,33 +29,22 @@ export async function GET(request) {
       .filter((r) => r.media_type === "movie" || r.media_type === "tv")
       .slice(0, 14);
 
-    // Check Vidzy API availability concurrently for all results
+    // Disponibilité VF / VOSTFR sur frembed, en parallèle pour tous les résultats
     const results = await Promise.all(
       rawResults.map(async (r, i) => {
-        const vInfo = await fetchVidzyInfo(r.id);
-        const type = vInfo.available
-          ? vInfo.detectedType === "tv"
-            ? "tv"
-            : "movie"
-          : r.media_type === "tv"
-          ? "tv"
-          : "movie";
+        const type = r.media_type === "tv" ? "tv" : "movie";
+        const frembed = await fetchFrembedInfo(r.id, type);
 
-        const title = vInfo.available ? vInfo.title : r.title || r.name;
+        const title = r.title || r.name;
         const yearStr = r.release_date || r.first_air_date || "";
-        const year = vInfo.available ? vInfo.year : yearStr ? parseInt(yearStr.slice(0, 4), 10) : null;
-        const poster = vInfo.available && vInfo.poster
-          ? vInfo.poster
-          : r.poster_path
-          ? `https://image.tmdb.org/t/p/w400${r.poster_path}`
-          : null;
+        const year = yearStr ? parseInt(yearStr.slice(0, 4), 10) : null;
+        const poster = r.poster_path ? `https://image.tmdb.org/t/p/w400${r.poster_path}` : null;
 
         const isAnime = r.genre_ids?.includes(16) && r.original_language === "ja";
 
-        // If available on Vidzy, use Vidzy. Otherwise, mark available via VidSrc fallback!
-        const isVidzyAvailable = vInfo.available === true;
-        const available = true; // 100% available via Vidzy or VidSrc fallback
-        const provider = isVidzyAvailable ? "vidzy" : "vidsrc";
+        // Sur frembed : lecteur principal (VF / VOSTFR). Sinon : lecteurs de secours (VO).
+        const available = true;
+        const provider = frembed.available ? "frembed" : "vidsrc";
 
         return {
           id: r.id,
@@ -70,8 +59,9 @@ export async function GET(request) {
           backdrop: r.backdrop_path ? `https://image.tmdb.org/t/p/original${r.backdrop_path}` : null,
           overview: r.overview || "",
           rating: r.vote_average || null,
-          languages: isVidzyAvailable && vInfo.languages ? vInfo.languages : ["vf", "vostfr"],
-          seasons: type === "tv" ? vInfo.seasons || [] : null,
+          languages: frembed.languages,
+          episodeLangs: type === "tv" ? frembed.episodeLangs || {} : undefined,
+          seasons: type === "tv" ? [] : null,
           genres: genreNamesFromIds(r.genre_ids),
           bg: gradient((i * 53) % 360, ((i * 53) + 38) % 360),
         };

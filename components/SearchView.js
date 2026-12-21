@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { SearchIcon } from "./Icons";
 import PosterCard, { PosterSkeleton } from "./PosterCard";
+import { LANG_FILTER_CHOICES, formatLangBadge } from "../lib/lang";
 
 const PAGE_META = {
   Tout: { title: "Rechercher", sub: "Films, séries et animés — tout le catalogue en un seul endroit." },
@@ -34,6 +35,8 @@ export default function SearchView({
   genres = [],
   activeGenre = "Tous",
   onPickGenre,
+  langFilter = "all",
+  onPickLangFilter,
   results,
   isSearching,
   onOpen,
@@ -85,20 +88,40 @@ export default function SearchView({
 
         <div className="toolbar">
           <div className="count">{resultsLabel}</div>
-          <div className="sort">
-            <span>Trier par</span>
-            <div className="segmented">
-              {SORTS.map((s) => (
-                <button
-                  key={s.id}
-                  type="button"
-                  className={sortId === s.id ? "active" : ""}
-                  aria-pressed={sortId === s.id}
-                  onClick={() => setSortId(s.id)}
-                >
-                  {s.label}
-                </button>
-              ))}
+          <div className="toolbar-controls">
+            {onPickLangFilter && (
+              <div className="sort">
+                <span>Langue</span>
+                <div className="segmented upper" role="group" aria-label="Filtrer par langue">
+                  {LANG_FILTER_CHOICES.map((c) => (
+                    <button
+                      key={c.id}
+                      type="button"
+                      className={langFilter === c.id ? "active" : ""}
+                      aria-pressed={langFilter === c.id}
+                      onClick={() => onPickLangFilter(c.id)}
+                    >
+                      {c.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+            <div className="sort">
+              <span>Trier par</span>
+              <div className="segmented">
+                {SORTS.map((s) => (
+                  <button
+                    key={s.id}
+                    type="button"
+                    className={sortId === s.id ? "active" : ""}
+                    aria-pressed={sortId === s.id}
+                    onClick={() => setSortId(s.id)}
+                  >
+                    {s.label}
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
         </div>
@@ -120,7 +143,7 @@ export default function SearchView({
                   key={`${item.id}-${item.available}`}
                   item={item}
                   disabled={!isAvailable}
-                  badge={!isAvailable ? "Indisponible" : undefined}
+                  badge={!isAvailable ? "Indisponible" : formatLangBadge(item)}
                   onOpen={(it) => {
                     if (isAvailable) onOpen(it.id, it);
                     else setToast(`« ${it.title} » n'est pas encore disponible.`);

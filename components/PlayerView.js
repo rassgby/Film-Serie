@@ -1,15 +1,31 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { BackIcon, NextEpisodeIcon } from "./Icons";
-import { buildEmbedUrl } from "../lib/vidzy";
+import { buildFrembedUrl } from "../lib/frembed";
 import { ALT_PLAYERS } from "../lib/vidsrc";
+import { LANG_CHOICES, frembedLangFor, langLabel, playbackNotice, resolvePlayback } from "../lib/lang";
 
 export default function PlayerView({ sel, season, episode, lang = "vf", accent, onBack, onNext, onLangChange }) {
-  const [selectedLang, setSelectedLang] = useState(lang);
-  // Lecteur choisi : "vidzy" (VF/VOSTFR) ou un lecteur de secours de ALT_PLAYERS
-  const [source, setSource] = useState(sel.provider === "vidsrc" ? "vidsrc" : "vidzy");
-  const [showAdNotice, setShowAdNotice] = useState(source !== "vidzy");
-  const isVidzy = source === "vidzy";
+  const isSeries = sel.type === "tv";
+  const hasFrembed = sel.provider === "frembed";
+  // Ce qu'il faut lire pour la langue choisie : frembed s'il a cette version, sinon un lecteur de secours.
+  const playback = resolvePlayback(sel, lang, season, episode);
+  const autoSource = playback.source === "frembed" ? "frembed" : ALT_PLAYERS[0].id;
+
+  // Lecteur affiché : choisi automatiquement, l'utilisateur peut en changer à la main.
+  const [source, setSource] = useState(autoSource);
+  const [showLangNotice, setShowLangNotice] = useState(true);
+  const [showAdNotice, setShowAdNotice] = useState(true);
+  const isFrembed = source === "frembed";
+  const altPlayer = isFrembed ? null : ALT_PLAYERS.find((p) => p.id === source) || ALT_PLAYERS[0];
+
+  // Nouveau titre, épisode ou langue : on repart du lecteur qui sert cette langue.
+  useEffect(() => {
+    setSource(autoSource);
+    setShowLangNotice(true);
+    setShowAdNotice(true);
+  }, [sel.id, season, episode, autoSource]);
+
   // onNext change d'identité à chaque rendu du parent : on le garde dans une ref.
   const onNextRef = useRef(onNext);
   onNextRef.current = onNext;
@@ -22,10 +38,9 @@ export default function PlayerView({ sel, season, episode, lang = "vf", accent, 
     onNextRef.current?.();
   }
 
-
   // Block window.open popups on sources that reject the HTML iframe sandbox attribute
   useEffect(() => {
-    if (!isVidzy) {
+    if (!isFrembed) {
       const originalOpen = window.open;
       window.open = function () {
         return null;
@@ -34,27 +49,40 @@ export default function PlayerView({ sel, season, episode, lang = "vf", accent, 
         window.open = originalOpen;
       };
     }
-  }, [isVidzy]);
+  }, [isFrembed]);
 
   const src = useMemo(() => {
-    if (!isVidzy) {
-      const alt = ALT_PLAYERS.find((p) => p.id === source) || ALT_PLAYERS[0];
-      return alt.build({ type: sel.type, tmdbId: sel.tmdbId, season, episode });
-    }
-    return buildEmbedUrl({
-      type: sel.type,
-      tmdbId: sel.tmdbId,
-      season,
-      episode,
-      lang: selectedLang.toLowerCase(),
-      color: accent,
-      autoplay: true,
-      autonext: false,
-      info: ["title", "year"],
-    });
-  }, [source, sel.type, sel.tmdbId, season, episode, selectedLang, accent]);
+    if (isFrembed) return buildFrembedUrl({ type: sel.type, tmdbId: sel.tmdbId, season, episode });
+    // Lecteurs de secours : VO, avec sous-titres français demandés si on lit en VOSTFR.
+    return altPlayer.build({ type: sel.type, tmdbId: sel.tmdbId, season, episode, lang: playback.lang });
+  }, [isFrembed, altPlayer, sel.type, sel.tmdbId, season, episode, playback.lang]);
 
-  const languages = (sel.languages && sel.languages.length > 0) ? sel.languages : ["vf", "vostfr"];
+  // Message de langue : explique ce que l'on entend réellement par rapport au choix.
+  let langNotice = null;
+  if (source === autoSource) {
+    langNotice = playbackNotice(playback, isSeries);
+  } else if (isFrembed) {
+    const fr = frembedLangFor(sel, season, episode);
+    if (fr && fr !== playback.lang) langNotice = `Le Lecteur 1 propose ${isSeries ? "cet épisode" : "ce titre"} en ${langLabel(fr)}.`;
+  } else if (playback.lang === "vf") {
+    langNotice = "Les lecteurs de secours n'ont pas de VF (lecture en VO) — repassez sur le Lecteur 1 pour la VF.";
+  } else if (!altPlayer.subtitlesFr) {
+    langNotice = "Ce lecteur ne propose pas de sous-titres français — choisissez le Lecteur 2 ou 3 pour la VOSTFR.";
+  } else {
+    langNotice = playbackNotice({ ...playback, reason: "subs-fallback" }, isSeries);
+  }
+  const adNotice = isFrembed ? null : "Ce lecteur peut afficher des publicités tierces (uBlock Origin conseillé).";
+  const notices = [showLangNotice && langNotice, showAdNotice && adNotice].filter(Boolean);
+  // Langue réellement entendue avec le lecteur affiché.
+  const nowPlayingLabel = isFrembed
+    ? langLabel(frembedLangFor(sel, season, episode) || playback.lang)
+    : playback.lang === "vostfr" && altPlayer.subtitlesFr
+      ? "VOSTFR"
+      : "VO";
+
+  const players = hasFrembed
+    ? [{ id: "frembed", label: "Lecteur 1" }, ...ALT_PLAYERS]
+    : ALT_PLAYERS.map((p, i) => ({ ...p, label: `Lecteur ${i + 1}` }));
 
   return (
     <div className="player">
@@ -65,35 +93,32 @@ export default function PlayerView({ sel, season, episode, lang = "vf", accent, 
         </button>
 
         {/* Langue VF / VOSTFR */}
-        {isVidzy && (
-          <div className="player-seg upper">
-            {languages.map((l) => (
-              <button
-                key={l}
-                className={selectedLang.toLowerCase() === l.toLowerCase() ? "active" : ""}
-                onClick={() => {
-                  setSelectedLang(l.toLowerCase());
-                  onLangChange?.(l.toLowerCase());
-                }}
-              >
-                {l}
-              </button>
-            ))}
-          </div>
-        )}
+        <div className="player-seg upper" role="group" aria-label="Langue">
+          {LANG_CHOICES.map(({ id: l, label }) => (
+            <button
+              key={l}
+              type="button"
+              className={lang === l ? "active" : ""}
+              aria-pressed={lang === l}
+              onClick={() => onLangChange?.(l)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
 
         {/* Choix du lecteur */}
         <div className="player-seg">
-          {(sel.provider === "vidsrc"
-            ? ALT_PLAYERS.map((p, i) => ({ ...p, label: `Lecteur ${i + 1}` }))
-            : [{ id: "vidzy", label: "Lecteur 1" }, ...ALT_PLAYERS]
-          ).map((p) => (
+          {players.map((p) => (
             <button
               key={p.id}
+              type="button"
               className={source === p.id ? "active" : ""}
+              aria-pressed={source === p.id}
               onClick={() => {
                 setSource(p.id);
-                setShowAdNotice(p.id !== "vidzy");
+                setShowLangNotice(true);
+                setShowAdNotice(true);
               }}
             >
               {p.label}
@@ -101,7 +126,7 @@ export default function PlayerView({ sel, season, episode, lang = "vf", accent, 
           ))}
         </div>
 
-        {sel.type === "tv" && hasNext && (
+        {isSeries && hasNext && (
           <button className="player-next" onClick={goNext}>
             Épisode suivant
             <NextEpisodeIcon size={15} />
@@ -110,17 +135,21 @@ export default function PlayerView({ sel, season, episode, lang = "vf", accent, 
 
         <div className="player-title">
           {sel.title}
-          {sel.type === "tv" ? ` — S${season} · E${episode}` : ""}
+          {isSeries ? ` — S${season} · E${episode}` : ""} · {nowPlayingLabel}
         </div>
       </div>
 
       <div className="player-stage">
-        {showAdNotice && (
+        {notices.length > 0 && (
           <div className="ad-notice">
-            <span>
-              Ce lecteur peut afficher des publicités tierces. Un bloqueur de publicités (ex. uBlock Origin) évite ce désagrément.
-            </span>
-            <button onClick={() => setShowAdNotice(false)} aria-label="Fermer">
+            <span>{notices.join(" ")}</span>
+            <button
+              onClick={() => {
+                setShowLangNotice(false);
+                setShowAdNotice(false);
+              }}
+              aria-label="Fermer"
+            >
               ×
             </button>
           </div>
@@ -130,7 +159,8 @@ export default function PlayerView({ sel, season, episode, lang = "vf", accent, 
           src={src}
           title={sel.title}
           allow="autoplay; fullscreen; encrypted-media; picture-in-picture"
-          sandbox={isVidzy ? "allow-scripts allow-same-origin allow-forms allow-presentation" : undefined}
+          // frembed prévoit d'être intégré en iframe sandboxée (bloque ses pop-ups publicitaires).
+          sandbox={isFrembed ? "allow-scripts allow-same-origin allow-forms allow-presentation" : undefined}
           referrerPolicy="no-referrer"
           allowFullScreen
         />

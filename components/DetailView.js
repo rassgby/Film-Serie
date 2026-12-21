@@ -3,17 +3,33 @@ import { useCallback, useState } from "react";
 import { FilmIcon, PlayIcon, PlusIcon, StarIcon } from "./Icons";
 import { CastRow, TrailerModal, useTitleExtras } from "./DetailExtras";
 import { tmdbImage } from "../lib/vidzy";
+import { LANG_CHOICES, langLabel, playbackNotice, resolvePlayback } from "../lib/lang";
 import PosterCard, { kindOf } from "./PosterCard";
 import EpisodeGrid, { EpisodeGridSkeleton } from "./EpisodeGrid";
 
-export default function DetailView({ sel, episodesLoading = false, resume = null, watched, similar, inList, season, episode, onSelectEpisode, onPlay, onOpen, onToggleList, lang = "vf", onLangChange }) {
+export default function DetailView({
+  sel,
+  episodesLoading = false,
+  resume = null,
+  watched,
+  similar,
+  inList,
+  season,
+  episode,
+  onSelectEpisode,
+  onPlay,
+  onOpen,
+  onToggleList,
+  lang = "vf",
+  onLangChange,
+}) {
   const isSeries = sel.type === "tv";
   const seasons = sel.seasons || [];
   const seasonObj = isSeries ? seasons.find((s) => s.season === season) || seasons[0] : null;
-  const langs = sel.languages && sel.languages.length > 0 ? sel.languages : ["vf", "vostfr"];
   const playable = sel.playable !== false;
-  // Les lecteurs de secours (VidSrc & co) ne proposent pas de choix VF / VOSTFR.
-  const hasLangChoice = playable && sel.provider !== "vidsrc";
+  // Ce qui sera réellement lu pour la langue choisie (et l'épisode sélectionné).
+  const playback = resolvePlayback(sel, lang, season, episode);
+  const langNotice = playbackNotice(playback, isSeries);
   // Série déjà commencée et épisode sélectionné = dernier lancé → « Reprendre ».
   const isResume = isSeries && resume && resume.season === season && resume.episode === episode;
 
@@ -78,19 +94,23 @@ export default function DetailView({ sel, episodesLoading = false, resume = null
                   </div>
                 )}
 
-                {hasLangChoice && (
-                  <div className="segmented upper" role="group" aria-label="Langue">
-                    {langs.map((l) => (
+                {playable && (
+                  <div className="segmented upper" role="group" aria-label="Langue de lecture">
+                    {LANG_CHOICES.map(({ id: l, label }) => (
                       <button
                         key={l}
-                        className={lang.toLowerCase() === l.toLowerCase() ? "active" : ""}
-                        onClick={() => onLangChange?.(l.toLowerCase())}
+                        type="button"
+                        className={lang === l ? "active" : ""}
+                        aria-pressed={lang === l}
+                        onClick={() => onLangChange?.(l)}
                       >
-                        {l}
+                        {label}
                       </button>
                     ))}
                   </div>
                 )}
+
+                {playable && langNotice && <div className="notice">{langNotice}</div>}
 
                 <div className="detail-actions">
                   <button className="btn btn-primary" disabled={!playable} onClick={() => playable && onPlay(sel.id)}>
@@ -98,8 +118,8 @@ export default function DetailView({ sel, episodesLoading = false, resume = null
                     {!playable
                       ? "Lecture indisponible"
                       : isSeries
-                        ? `${isResume ? "Reprendre" : "Lire"} S${season} · E${episode}`
-                        : "Lecture"}
+                        ? `${isResume ? "Reprendre" : "Lire"} S${season} · E${episode} · ${langLabel(playback.lang)}`
+                        : `Lecture · ${langLabel(playback.lang)}`}
                   </button>
                   <button className={`btn btn-secondary${inList ? " on" : ""}`} onClick={onToggleList}>
                     {inList ? "✓ Dans ma liste" : (<><PlusIcon /> Ma liste</>)}

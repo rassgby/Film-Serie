@@ -10,6 +10,7 @@ import SportsView from "./SportsView";
 import SportPlayerView from "./SportPlayerView";
 import { ACCENTS, themeVars } from "../lib/data";
 import { nextEpisodeOf } from "../lib/episodes";
+import { hasLanguage, normalizeLang } from "../lib/lang";
 import { parseLocation, pathFor } from "../lib/routes";
 import { fetchSportsScheduleClient } from "../lib/sports";
 
@@ -40,6 +41,7 @@ const STORE = {
   history: "luma_history", // [{ id, season, episode, timestamp }] — dernier épisode lancé par titre
   watched: "luma_watched", // { [id série]: ["1:1", "1:2", …] } — épisodes déjà lancés
   items: "luma_items", // { [id]: fiche minimale } — titres hors catalogue (recherche, recommandations)
+  lang: "luma_lang", // "vf" | "vostfr" — préférence de langue globale
 };
 
 function readStore(key, fallback) {
@@ -97,7 +99,22 @@ export default function LumaApp({
   const [query, setQuery] = useState(initialRoute.route === "search" ? initialRoute.query || "" : "");
   const [category, setCategory] = useState(initialRoute.category || "Tout");
   const [genre, setGenre] = useState(initialRoute.genre || "Tous");
-  const [lang, setLang] = useState("vf");
+  const [lang, setLang] = useState(() => normalizeLang(initialRoute.lang) || "vf");
+  const [langFilter, setLangFilter] = useState("all"); // all | vf | vostfr
+
+  const changeLang = (next) => {
+    const normalized = normalizeLang(next);
+    if (!normalized) return;
+    setLang(normalized);
+    writeStore(STORE.lang, normalized);
+  };
+
+  const changeLangFilter = (next) => {
+    setLangFilter(next);
+    if (next === "vf" || next === "vostfr") {
+      changeLang(next);
+    }
+  };
 
   // Live Sport (API AuraSports via /api/sports + repli direct navigateur si l'IP serveur est bloquée)
   const [sportsData, setSportsData] = useState(() =>
@@ -145,6 +162,11 @@ export default function LumaApp({
     const items = readStore(STORE.items, {});
     if (items && typeof items === "object") {
       setSavedItems(new Map(Object.values(items).filter((it) => it?.id != null).map((it) => [it.id, it])));
+    }
+
+    if (!initialRoute.lang) {
+      const savedLang = normalizeLang(readStore(STORE.lang, null));
+      if (savedLang) setLang(savedLang);
     }
   }, []);
 
@@ -344,6 +366,10 @@ export default function LumaApp({
       if (r.route === "sportPlayer") {
         setSelectedMatchId(r.matchId);
       }
+      if (r.lang) {
+        const normalized = normalizeLang(r.lang);
+        if (normalized) setLang(normalized);
+      }
       if (item) {
         if (item.type === "tv") {
           const ep = r.season != null ? r : r.id !== navRef.current.selectedId ? navRef.current.startEpisode(item) : null;
@@ -361,23 +387,29 @@ export default function LumaApp({
     return () => window.removeEventListener("popstate", onPop);
   }, []);
 
-  // Série trouvée par la recherche : elle arrive sans liste d'épisodes. On charge le titre
-  // complet (/api/title) dès que sa fiche ou son lecteur s'ouvre, une seule fois par série.
+  // Titre ouvert depuis la recherche ou les recommandations : on charge la fiche complète
+  // (/api/title) dès l'ouverture pour obtenir les saisons/épisodes et les langues VF/VOSTFR frembed.
   const [loadingEpisodesId, setLoadingEpisodesId] = useState(null);
   const episodesRequested = useRef(new Set());
   const needsEpisodes = sel?.type === "tv" && !sel.seasons?.length && (route === "detail" || route === "player");
+  // Langues inconnues (fiche venue des recommandations ou restaurée de « Ma liste ») : pour une
+  // série il faut la version de chaque épisode (episodeLangs), pour un film la liste languages.
+  const needsLangInfo =
+    Boolean(sel?.id) &&
+    (sel.type === "tv" ? !sel.episodeLangs : !Array.isArray(sel.languages) || (sel.provider === "vidsrc" && sel.languages.length === 0)) &&
+    (route === "detail" || route === "player");
 
   useEffect(() => {
-    if (!needsEpisodes || episodesRequested.current.has(sel.id)) return;
+    if ((!needsEpisodes && !needsLangInfo) || episodesRequested.current.has(sel.id)) return;
     const base = sel;
     episodesRequested.current.add(base.id);
-    setLoadingEpisodesId(base.id);
+    if (needsEpisodes) setLoadingEpisodesId(base.id);
 
-    fetch(`/api/title?id=${base.id}&type=tv`)
+    fetch(`/api/title?id=${base.id}&type=${base.type}`)
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         const full = data?.item;
-        if (!full?.seasons?.length) {
+        if (!full) {
           episodesRequested.current.delete(base.id); // nouvel essai à la prochaine ouverture
           return;
         }
@@ -385,9 +417,10 @@ export default function LumaApp({
         setExtraItems((prev) =>
           new Map(prev).set(base.id, {
             ...base,
-            seasons: full.seasons,
+            seasons: full.seasons?.length ? full.seasons : base.seasons,
             provider: full.provider,
             languages: full.languages,
+            episodeLangs: full.episodeLangs,
             backdrop: base.backdrop || full.backdrop,
             overview: base.overview || full.overview,
             rating: base.rating ?? full.rating,
@@ -395,20 +428,22 @@ export default function LumaApp({
           })
         );
         // L'épisode retenu par défaut (S1 · E1) n'existe pas forcément : on prend le premier.
-        const { selectedId: currentId, season: s, episode: e } = navRef.current;
-        const exists = full.seasons.some((x) => x.season === s && x.episodes?.includes(e));
-        if (currentId === base.id && !exists) {
-          const first = navRef.current.startEpisode(full);
-          setSeason(first.season);
-          setEpisode(first.episode);
+        if (base.type === "tv" && full.seasons?.length) {
+          const { selectedId: currentId, season: s, episode: e } = navRef.current;
+          const exists = full.seasons.some((x) => x.season === s && x.episodes?.includes(e));
+          if (currentId === base.id && !exists) {
+            const first = navRef.current.startEpisode(full);
+            setSeason(first.season);
+            setEpisode(first.episode);
+          }
         }
       })
       .catch(() => episodesRequested.current.delete(base.id))
       .finally(() => setLoadingEpisodesId((cur) => (cur === base.id ? null : cur)));
-  }, [needsEpisodes, sel]);
+  }, [needsEpisodes, needsLangInfo, sel]);
 
   // L'adresse suit l'état sans créer d'entrée d'historique : frappe dans la recherche, genre,
-  // épisode suivant, filtres sport et adresse canonique (/film/550 → /film/550-fight-club).
+  // épisode suivant, langue choisie, filtres sport et adresse canonique (/film/550 → /film/550-fight-club).
   useEffect(() => {
     pushUrl(
       pathFor({
@@ -422,10 +457,11 @@ export default function LumaApp({
         league: sportLeague,
         sportQuery,
         matchId: selectedMatchId,
+        lang: route === "detail" || route === "player" ? lang : undefined,
       }),
       true
     );
-  }, [route, sel, season, episode, category, query, genre, sportLeague, sportQuery, selectedMatchId]);
+  }, [route, sel, season, episode, category, query, genre, sportLeague, sportQuery, selectedMatchId, lang]);
 
   const selectedMatch = useMemo(
     () => (selectedMatchId ? sportsData.matches.find((m) => m.id === selectedMatchId) || null : null),
@@ -448,10 +484,6 @@ export default function LumaApp({
     }
     document.title = title;
   }, [route, sel, category, selectedMatch]);
-
-  // Langue réellement lisible pour ce titre : celle choisie si disponible, sinon la première dispo
-  const availableLangs = (sel?.languages || []).map((l) => l.toLowerCase());
-  const effLang = availableLangs.length && !availableLangs.includes(lang) ? availableLangs[0] : lang;
 
   // Change de page et ajoute l'adresse à l'historique du navigateur.
   // opts : season / episode / category / genre à appliquer, replace pour ne pas empiler.
@@ -495,6 +527,7 @@ export default function LumaApp({
         league: nextLeague,
         sportQuery,
         matchId: nextMatchId,
+        lang: nextRoute === "detail" || nextRoute === "player" ? normalizeLang(opts.lang) || lang : undefined,
       }),
       opts.replace
     );
@@ -637,30 +670,21 @@ export default function LumaApp({
   const displayedResults = useMemo(() => {
     const q = query.trim().toLowerCase();
     const okGenre = (t) => genre === "Tous" || (t.genres || []).includes(genre);
+    const okCat = (t) => {
+      if (category === "Films") return t.type === "movie" && !t.isAnime;
+      if (category === "Séries") return t.type === "tv" && !t.isAnime;
+      if (category === "Animés") return t.isAnime;
+      return true;
+    };
 
-    if (q.length >= 2 && apiResults.length > 0) {
-      return apiResults
-        .filter((t) => {
-          let okC = true;
-          if (category === "Films") okC = t.type === "movie" && !t.isAnime;
-          else if (category === "Séries") okC = t.type === "tv" && !t.isAnime;
-          else if (category === "Animés") okC = t.isAnime;
-          return okC && okGenre(t);
-        })
-        .map(openItem);
-    }
+    const base = (q.length >= 2 && apiResults.length > 0 ? apiResults : catalog).filter((t) => {
+      const okQ = q.length >= 2 && apiResults.length > 0 ? true : !q || t.title.toLowerCase().includes(q);
+      return okQ && okCat(t) && okGenre(t);
+    });
 
-    return catalog
-      .filter((t) => {
-        const okQ = !q || t.title.toLowerCase().includes(q);
-        let okC = true;
-        if (category === "Films") okC = t.type === "movie" && !t.isAnime;
-        else if (category === "Séries") okC = t.type === "tv" && !t.isAnime;
-        else if (category === "Animés") okC = t.isAnime;
-        return okQ && okC && okGenre(t);
-      })
-      .map(openItem);
-  }, [catalog, query, category, genre, apiResults]);
+    if (langFilter === "all") return base.map(openItem);
+    return base.filter((t) => hasLanguage(t, langFilter)).map(openItem);
+  }, [catalog, query, category, genre, apiResults, langFilter]);
 
   const watchedOfSel = useMemo(() => new Set(watched[sel?.id] || []), [watched, sel?.id]);
 
@@ -716,8 +740,8 @@ export default function LumaApp({
             setSeason(s);
             setEpisode(e);
           }}
-          lang={effLang}
-          onLangChange={setLang}
+          lang={lang}
+          onLangChange={changeLang}
           onPlay={(id, opts = {}) => {
             handlePlay(id, opts.season ?? season, opts.episode ?? episode);
           }}
@@ -734,6 +758,8 @@ export default function LumaApp({
           genres={availableGenres}
           activeGenre={genre}
           onPickGenre={setGenre}
+          langFilter={langFilter}
+          onPickLangFilter={changeLangFilter}
           results={displayedResults}
           isSearching={isSearching}
           onOpen={(id, itemObj) => go("detail", id, itemObj)}
@@ -796,8 +822,8 @@ export default function LumaApp({
           sel={sel}
           season={season}
           episode={episode}
-          lang={effLang}
-          onLangChange={setLang}
+          lang={lang}
+          onLangChange={changeLang}
           accent={accent}
           onBack={() => (historyIdx() > 0 ? window.history.back() : go("detail", sel.id, null, { replace: true }))}
           onNext={nextEpisodeOf(sel, season, episode) ? handleNextEpisode : null}

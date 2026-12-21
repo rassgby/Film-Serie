@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { PlayIcon, InfoIcon, ChevronIcon, CloseIcon } from "./Icons";
 import { isPlainClick, playerPath, titlePath } from "../lib/routes";
 import { tmdbImage } from "../lib/vidzy";
+import { formatLangBadge } from "../lib/lang";
 import PosterCard, { kindOf } from "./PosterCard";
 
 const HERO_INTERVAL_MS = 6000;
@@ -213,7 +214,7 @@ export default function HomeView({ heroItems, historyItems = [], rows, onOpen, o
         {rows.map((row) => (
           <Row key={row.label} title={row.label}>
             {row.items.map((item, idx) => (
-              <PosterCard key={`${item.id}-${idx}`} item={item} onOpen={(it) => onOpen(it.id)} />
+              <PosterCard key={`${item.id}-${idx}`} item={item} badge={formatLangBadge(item)} onOpen={(it) => onOpen(it.id)} />
             ))}
           </Row>
         ))}

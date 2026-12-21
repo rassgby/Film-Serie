@@ -12,8 +12,8 @@ import { tmdbImage } from "../../lib/vidzy";
 const loadCatalog = cache(getCatalog);
 const loadSports = cache(getSportsSchedule);
 
-const loadPage = cache(async (slugKey, q, genre, league) => {
-  const initialRoute = parseRoute(slugKey ? slugKey.split("/") : [], { q, genre, league });
+const loadPage = cache(async (slugKey, q, genre, league, lang) => {
+  const initialRoute = parseRoute(slugKey ? slugKey.split("/") : [], { q, genre, league, lang });
   if (!initialRoute) return null;
 
   const isSportRoute = initialRoute.route === "sports" || initialRoute.route === "sportPlayer";
@@ -47,7 +47,8 @@ async function resolve(props) {
     slug.map((s) => decodeURIComponent(s)).join("/"),
     one(sp?.q) || "",
     one(sp?.genre) || "",
-    one(sp?.league) || ""
+    one(sp?.league) || "",
+    one(sp?.lang) || ""
   );
 }
 
