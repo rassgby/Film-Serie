@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { BackIcon, NextEpisodeIcon } from "./Icons";
 import { buildFrembedUrl } from "../lib/frembed";
 import { ALT_PLAYERS } from "../lib/vidsrc";
-import { LANG_CHOICES, frembedLangFor, langLabel, playbackNotice, resolvePlayback } from "../lib/lang";
+import { LANG_CHOICES, frembedVersionFor, langLabel, playbackNotice, resolvePlayback } from "../lib/lang";
 
 export default function PlayerView({ sel, season, episode, lang = "vf", accent, onBack, onNext, onLangChange }) {
   const isSeries = sel.type === "tv";
@@ -53,21 +53,34 @@ export default function PlayerView({ sel, season, episode, lang = "vf", accent, 
 
   const src = useMemo(() => {
     if (isFrembed) return buildFrembedUrl({ type: sel.type, tmdbId: sel.tmdbId, season, episode });
-    // Lecteurs de secours : VO, avec sous-titres français demandés si on lit en VOSTFR.
-    return altPlayer.build({ type: sel.type, tmdbId: sel.tmdbId, season, episode, lang: playback.lang });
-  }, [isFrembed, altPlayer, sel.type, sel.tmdbId, season, episode, playback.lang]);
+    // Lecteurs de secours : VO, toujours avec sous-titres français demandés.
+    return altPlayer.build({ type: sel.type, tmdbId: sel.tmdbId, season, episode });
+  }, [isFrembed, altPlayer, sel.type, sel.tmdbId, season, episode]);
+
+  // Sans frembed, les lecteurs de secours sont renumérotés à partir de 1 : les messages doivent suivre.
+  const players = hasFrembed
+    ? [{ id: "frembed", label: "Lecteur 1" }, ...ALT_PLAYERS]
+    : ALT_PLAYERS.map((p, i) => ({ ...p, label: `Lecteur ${i + 1}` }));
+  const subtitledPlayers = players
+    .filter((p) => p.subtitlesFr)
+    .map((p) => p.label.replace(/^Lecteur /, ""))
+    .join(" ou ");
 
   // Message de langue : explique ce que l'on entend réellement par rapport au choix.
+  const frVersion = frembedVersionFor(sel, season, episode);
   let langNotice = null;
   if (source === autoSource) {
     langNotice = playbackNotice(playback, isSeries);
   } else if (isFrembed) {
-    const fr = frembedLangFor(sel, season, episode);
-    if (fr && fr !== playback.lang) langNotice = `Le Lecteur 1 propose ${isSeries ? "cet épisode" : "ce titre"} en ${langLabel(fr)}.`;
-  } else if (playback.lang === "vf") {
-    langNotice = "Les lecteurs de secours n'ont pas de VF (lecture en VO) — repassez sur le Lecteur 1 pour la VF.";
+    const what = isSeries ? "cet épisode" : "ce titre";
+    if (frVersion === "vo") langNotice = `Le Lecteur 1 propose ${what} en VO, sans sous-titres français.`;
+    else if (frVersion && frVersion !== playback.lang) langNotice = `Le Lecteur 1 propose ${what} en ${langLabel(frVersion)}.`;
   } else if (!altPlayer.subtitlesFr) {
-    langNotice = "Ce lecteur ne propose pas de sous-titres français — choisissez le Lecteur 2 ou 3 pour la VOSTFR.";
+    langNotice =
+      `Ce lecteur est en VO sans sous-titres français — choisissez le Lecteur ${subtitledPlayers} pour la VOSTFR` +
+      (playback.lang === "vf" ? ", ou le Lecteur 1 pour la VF." : ".");
+  } else if (playback.lang === "vf") {
+    langNotice = "Les lecteurs de secours n'ont pas de VF : lecture en VO sous-titrée français — repassez sur le Lecteur 1 pour la VF.";
   } else {
     langNotice = playbackNotice({ ...playback, reason: "subs-fallback" }, isSeries);
   }
@@ -75,14 +88,12 @@ export default function PlayerView({ sel, season, episode, lang = "vf", accent, 
   const notices = [showLangNotice && langNotice, showAdNotice && adNotice].filter(Boolean);
   // Langue réellement entendue avec le lecteur affiché.
   const nowPlayingLabel = isFrembed
-    ? langLabel(frembedLangFor(sel, season, episode) || playback.lang)
-    : playback.lang === "vostfr" && altPlayer.subtitlesFr
+    ? frVersion === "vo"
+      ? "VO"
+      : langLabel(frVersion || playback.lang)
+    : altPlayer.subtitlesFr
       ? "VOSTFR"
       : "VO";
-
-  const players = hasFrembed
-    ? [{ id: "frembed", label: "Lecteur 1" }, ...ALT_PLAYERS]
-    : ALT_PLAYERS.map((p, i) => ({ ...p, label: `Lecteur ${i + 1}` }));
 
   return (
     <div className="player">
