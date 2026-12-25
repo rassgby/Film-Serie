@@ -46,5 +46,5 @@ export async function GET(request) {
     };
   });
 
-  return NextResponse.json({ episodes });
+  return NextResponse.json({ episodes }, { headers: { "Cache-Control": "public, s-maxage=86400, stale-while-revalidate=604800" } });
 }

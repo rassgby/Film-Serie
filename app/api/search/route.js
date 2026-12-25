@@ -17,7 +17,8 @@ export async function GET(request) {
 
   try {
     const tmdbRes = await fetch(
-      `https://api.themoviedb.org/3/search/multi?api_key=${TMDB_KEY}&language=fr-FR&query=${encodeURIComponent(q)}`
+      `https://api.themoviedb.org/3/search/multi?api_key=${TMDB_KEY}&language=fr-FR&query=${encodeURIComponent(q)}`,
+      { next: { revalidate: 3600 } }
     );
 
     if (!tmdbRes.ok) {
@@ -68,7 +69,10 @@ export async function GET(request) {
       })
     );
 
-    return NextResponse.json({ results });
+    return NextResponse.json(
+      { results },
+      { headers: { "Cache-Control": "public, s-maxage=3600, stale-while-revalidate=86400" } }
+    );
   } catch (error) {
     return NextResponse.json({ results: [], error: error.message }, { status: 500 });
   }

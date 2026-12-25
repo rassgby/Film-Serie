@@ -82,7 +82,7 @@ export async function GET(request) {
       .slice(0, 16)
       .map((r, i) => shapeRecommendation(r, type, i));
 
-    return NextResponse.json({ cast, trailer: pickTrailer(data.videos?.results), recommendations });
+    return NextResponse.json({ cast, trailer: pickTrailer(data.videos?.results), recommendations }, { headers: { "Cache-Control": "public, s-maxage=86400, stale-while-revalidate=604800" } });
   } catch {
     return NextResponse.json({ cast: [], trailer: null, recommendations: [] }, { status: 502 });
   }

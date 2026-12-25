@@ -21,7 +21,7 @@ export async function GET(request) {
     );
     if (!res.ok) return NextResponse.json({ runtime: null });
     const data = await res.json();
-    return NextResponse.json({ runtime: data.runtime || null });
+    return NextResponse.json({ runtime: data.runtime || null }, { headers: { "Cache-Control": "public, s-maxage=86400, stale-while-revalidate=604800" } });
   } catch {
     return NextResponse.json({ runtime: null });
   }

@@ -15,5 +15,5 @@ export async function GET(request) {
 
   const item = await getTitle(id, type);
   if (!item) return NextResponse.json({ error: "titre introuvable" }, { status: 404 });
-  return NextResponse.json({ item });
+  return NextResponse.json({ item }, { headers: { "Cache-Control": "public, s-maxage=3600, stale-while-revalidate=86400" } });
 }
