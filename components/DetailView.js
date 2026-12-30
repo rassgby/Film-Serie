@@ -3,7 +3,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { CheckIcon, FilmIcon, PlayIcon, PlusIcon, StarIcon } from "./Icons";
 import { CastRow, TrailerModal, useTitleExtras } from "./DetailExtras";
 import { tmdbImage } from "../lib/vidzy";
-import { playbackNotice, resolvePlayback } from "../lib/lang";
+import { frembedLangsFor, playbackNotice, resolvePlayback } from "../lib/lang";
+import { useFrembedLangs } from "../lib/useFrembedLangs";
 import { useImageTone } from "../lib/useImageTone";
 import PosterCard, { kindOf } from "./PosterCard";
 import EpisodeList, { EpisodeListSkeleton, formatRuntime } from "./EpisodeList";
@@ -23,14 +24,25 @@ function cardTitleSize(title = "") {
   return `min(${lines === 1 ? 140 : lines === 2 ? 88 : 62}px, ${((175 * lines) / len).toFixed(1)}cqw)`;
 }
 
-function LanguagePicker({ lang, onLangChange, compact = false }) {
+function LanguagePicker({ lang, onLangChange, compact = false, missing = [], what = "ce film" }) {
   return (
     <div className={`lang-seg${compact ? " compact" : ""}`} role="group" aria-label="Langue de lecture">
-      {LANG_OPTIONS.map(({ id, label }) => (
-        <button key={id} type="button" className={lang === id ? "active" : ""} aria-pressed={lang === id} onClick={() => onLangChange?.(id)}>
-          {compact ? (id === "vf" ? "VF" : "VOSTFR") : label}
-        </button>
-      ))}
+      {LANG_OPTIONS.map(({ id, label }) => {
+        const short = id === "vf" ? "VF" : "VOSTFR";
+        const isMissing = missing.includes(id);
+        return (
+          <button
+            key={id}
+            type="button"
+            className={`${lang === id ? "active" : ""}${isMissing ? " is-missing" : ""}`}
+            aria-pressed={lang === id}
+            title={isMissing ? `${short} indisponible pour ${what}` : undefined}
+            onClick={() => onLangChange?.(id)}
+          >
+            {compact ? short : label}
+          </button>
+        );
+      })}
     </div>
   );
 }
@@ -84,7 +96,7 @@ function SeasonTabs({ season, children }) {
 function languageCaption(playback, isSeries) {
   const notice = playbackNotice(playback, isSeries);
   if (notice) return notice;
-  return playback.lang === "vf" ? "Version française." : "Version originale, sous-titres en français.";
+  return playback.lang === "vf" ? "Version française." : "Version originale sous-titrée en français.";
 }
 
 function CircleActions({ inList, onToggleList, trailer, onTrailer, labeled = false }) {
@@ -137,8 +149,23 @@ export default function DetailView({
   const seasons = sel.seasons || [];
   const seasonObj = isSeries ? seasons.find((s) => s.season === season) || seasons[0] : null;
   const playable = sel.playable !== false;
-  // Ce qui sera réellement lu pour la langue choisie (et l'épisode sélectionné).
-  const playback = resolvePlayback(sel, lang, season, episode);
+  // Ce qui sera réellement lu pour la langue choisie (et l'épisode sélectionné) : langues vérifiées
+  // sur frembed pour ce film / cet épisode, l'étiquette publique servant en attendant.
+  const listedOnFrembed =
+    playable &&
+    sel.provider === "frembed" &&
+    (!isSeries || !sel.episodeLangs || Boolean(sel.episodeLangs[`${season}:${episode}`]));
+  const { langs: exactLangs, pending: langsPending } = useFrembedLangs({
+    type: sel.type,
+    tmdbId: sel.tmdbId,
+    season,
+    episode,
+    enabled: listedOnFrembed,
+  });
+  const frLangs = listedOnFrembed ? frembedLangsFor(sel, season, episode, exactLangs) : [];
+  const playback = resolvePlayback(sel, lang, season, episode, frLangs);
+  const missingLangs = langsPending ? [] : ["vf", "vostfr"].filter((l) => !frLangs.includes(l));
+  const what = isSeries ? "cet épisode" : "ce film";
   // Série déjà commencée et épisode sélectionné = dernier lancé → « Reprendre ».
   const isResume = isSeries && resume && resume.season === season && resume.episode === episode;
 
@@ -266,7 +293,7 @@ export default function DetailView({
               <div className="series-foot">
                 {playable ? (
                   <>
-                    <LanguagePicker lang={lang} onLangChange={onLangChange} compact />
+                    <LanguagePicker lang={lang} onLangChange={onLangChange} compact missing={missingLangs} what={what} />
                     <button type="button" className="btn btn-contrast series-play" onClick={() => onPlay(sel.id)}>
                       <PlayIcon size={17} />
                       {playLabel}
@@ -306,7 +333,7 @@ export default function DetailView({
               {playable ? (
                 <div className="lang-block">
                   <span className="lang-label">Langue</span>
-                  <LanguagePicker lang={lang} onLangChange={onLangChange} />
+                  <LanguagePicker lang={lang} onLangChange={onLangChange} missing={missingLangs} what={what} />
                   <p className="lang-caption">{languageCaption(playback, false)}</p>
                 </div>
               ) : (

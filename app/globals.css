@@ -4258,6 +4258,18 @@ html:has(main.home) {
   color: var(--ink-dark);
 }
 
+/* Langue absente du Serveur 1 pour ce film / cet épisode : barrée (le message dit quoi à la place) */
+.player-seg button.is-missing,
+.lang-seg > button.is-missing {
+  text-decoration: line-through;
+  text-decoration-thickness: 1.5px;
+}
+
+.player-seg button.is-missing:not(.active),
+.lang-seg > button.is-missing:not(.active) {
+  opacity: 0.5;
+}
+
 .player-seg.upper button {
   text-transform: uppercase;
   letter-spacing: 0.05em;
@@ -4272,6 +4284,28 @@ html:has(main.home) {
   overflow: hidden;
   background: #000;
   box-shadow: 0 50px 120px -40px rgba(0, 0, 0, 0.85), 0 0 0 1px rgba(255, 255, 255, 0.1);
+}
+
+/* Serveur qui attend une information (id AniList d'un animé) avant de pouvoir s'afficher */
+.player-waiting {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  font-size: 15px;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.72);
+}
+
+.player-waiting-spinner {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.2);
+  border-top-color: #fff;
+  animation: spin 0.8s linear infinite;
 }
 
 .player-stage:fullscreen {

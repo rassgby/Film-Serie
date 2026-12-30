@@ -3,10 +3,13 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronIcon, ExpandIcon, NextEpisodeIcon, ShrinkIcon } from "./Icons";
 import { buildFrembedUrl } from "../lib/frembed";
 import { ALT_PLAYERS, FALLBACK_PLAYER } from "../lib/vidsrc";
-import { LANG_CHOICES, frembedVersionFor, langLabel, playbackNotice, resolvePlayback } from "../lib/lang";
+import { LANG_CHOICES, SUBS_HINT, frembedLangsFor, normalizeLang, playbackNotice, resolvePlayback } from "../lib/lang";
+import { useFrembedLangs } from "../lib/useFrembedLangs";
 import { tmdbImage } from "../lib/vidzy";
 
 /** Plein écran sur le cadre du lecteur (l'iframe garde aussi son propre bouton). */
+const VERSION_LABEL = { vf: "VF", vostfr: "VOSTFR", vo: "VO" };
+
 export function useFullscreen(ref) {
   const [active, setActive] = useState(false);
   useEffect(() => {
@@ -23,9 +26,24 @@ export function useFullscreen(ref) {
 
 export default function PlayerView({ sel, season, episode, lang = "vf", accent, onBack, onNext, onLangChange }) {
   const isSeries = sel.type === "tv";
-  const hasFrembed = sel.provider === "frembed";
-  // Ce qu'il faut lire pour la langue choisie : frembed s'il a cette version, sinon un lecteur de secours.
-  const playback = resolvePlayback(sel, lang, season, episode);
+  const prefLang = normalizeLang(lang) || "vf";
+  const what = isSeries ? "cet épisode" : "ce film";
+
+  // Langues réellement présentes sur frembed pour ce film / cet épisode (vérifiées avant d'ouvrir
+  // le lecteur). Un épisode absent de la liste frembed n'est pas vérifié : il n'y est pas.
+  const listedOnFrembed =
+    sel.provider === "frembed" && (!isSeries || !sel.episodeLangs || Boolean(sel.episodeLangs[`${season}:${episode}`]));
+  const { langs: exactLangs, pending: langsPending } = useFrembedLangs({
+    type: sel.type,
+    tmdbId: sel.tmdbId,
+    season,
+    episode,
+    enabled: listedOnFrembed,
+  });
+  const frLangs = listedOnFrembed ? frembedLangsFor(sel, season, episode, exactLangs) : [];
+  const hasFrembed = frLangs.length > 0;
+  // Ce qu'il faut lire pour la langue choisie : frembed s'il a cette version, sinon le mieux possible.
+  const playback = resolvePlayback({ ...sel, provider: hasFrembed ? "frembed" : sel.provider }, prefLang, season, episode, frLangs);
   const autoSource = playback.source === "frembed" ? "frembed" : FALLBACK_PLAYER.id;
 
   // Lecteur affiché : choisi automatiquement, l'utilisateur peut en changer à la main.
@@ -33,7 +51,33 @@ export default function PlayerView({ sel, season, episode, lang = "vf", accent, 
   const [showLangNotice, setShowLangNotice] = useState(true);
   const [showAdNotice, setShowAdNotice] = useState(true);
   const isFrembed = source === "frembed";
-  const altPlayer = isFrembed ? null : ALT_PLAYERS.find((p) => p.id === source) || FALLBACK_PLAYER;
+
+  // Animés : id AniList pour le serveur Videasy Anime (cherché une fois par saison, en cache CDN).
+  const isAnime = Boolean(sel.isAnime);
+  const animeKey = isAnime ? `${sel.type}:${sel.tmdbId}:${isSeries ? season : 0}` : null;
+  const [anime, setAnime] = useState(null); // { key, anilist } ; anilist null = introuvable
+  useEffect(() => {
+    if (!animeKey) return;
+    let alive = true;
+    fetch(`/api/anime-id?type=${sel.type}&id=${sel.tmdbId}${isSeries ? `&season=${season}` : ""}`)
+      .then((res) => (res.ok ? res.json() : { anilist: null }))
+      .then((data) => alive && setAnime({ key: animeKey, anilist: data?.anilist || null }))
+      .catch(() => alive && setAnime({ key: animeKey, anilist: null }));
+    return () => {
+      alive = false;
+    };
+  }, [animeKey, sel.type, sel.tmdbId, isSeries, season]);
+  const animeState = anime?.key === animeKey ? anime : null; // null tant que la recherche tourne
+  const anilist = animeState?.anilist || null;
+
+  // Serveurs de secours proposés : Videasy seulement pour un animé trouvé sur AniList.
+  const altPlayers = ALT_PLAYERS.filter((p) => !p.animeOnly || (isAnime && !(animeState && !anilist)));
+  const altPlayer = isFrembed ? null : altPlayers.find((p) => p.id === source) || FALLBACK_PLAYER;
+  // Animé introuvable sur AniList alors que Videasy était choisi : retour au lecteur automatique.
+  const sourceHidden = !isFrembed && !altPlayers.some((p) => p.id === source);
+  useEffect(() => {
+    if (sourceHidden) setSource(autoSource);
+  }, [sourceHidden, autoSource]);
 
   // Nouveau titre, épisode ou langue : on repart du lecteur qui sert cette langue.
   useEffect(() => {
@@ -67,50 +111,51 @@ export default function PlayerView({ sel, season, episode, lang = "vf", accent, 
     }
   }, [isFrembed]);
 
-  const src = useMemo(() => {
-    if (isFrembed) return buildFrembedUrl({ type: sel.type, tmdbId: sel.tmdbId, season, episode });
-    // Lecteurs de secours : VO, toujours avec sous-titres français demandés.
-    return altPlayer.build({ type: sel.type, tmdbId: sel.tmdbId, season, episode });
-  }, [isFrembed, altPlayer, sel.type, sel.tmdbId, season, episode]);
+  // Version lancée sur frembed : celle choisie automatiquement, sinon (Serveur 1 choisi à la main)
+  // la langue demandée si frembed l'a, à défaut la première qu'il propose.
+  const frembedVersion =
+    source === autoSource && playback.source === "frembed"
+      ? playback.version
+      : frLangs.includes(prefLang)
+        ? prefLang
+        : frLangs[0] || "vf";
 
-  // Serveurs proposés sous le lecteur, numérotés dans l'ordre : frembed (VF) en premier s'il a le titre.
-  const players = (hasFrembed ? [{ id: "frembed", name: "Frembed", vf: true }, ...ALT_PLAYERS] : ALT_PLAYERS).map((p, i) => ({
+  const src = useMemo(() => {
+    if (langsPending) return null; // on attend de savoir quelles versions frembed propose
+    if (isFrembed) return buildFrembedUrl({ type: sel.type, tmdbId: sel.tmdbId, season, episode, version: frembedVersion });
+    return altPlayer.build({ type: sel.type, tmdbId: sel.tmdbId, season, episode, anilist });
+  }, [langsPending, isFrembed, frembedVersion, altPlayer, sel.type, sel.tmdbId, season, episode, anilist]);
+
+  // Serveurs proposés sous le lecteur, numérotés dans l'ordre : frembed en premier s'il a cet
+  // épisode, avec les versions qu'il propose.
+  const players = (hasFrembed ? [{ id: "frembed", name: "Frembed", langs: frLangs }, ...altPlayers] : altPlayers).map((p, i) => ({
     ...p,
     num: i + 1,
     label: `Serveur ${i + 1} (${p.name})`,
   }));
-  const vfServer = players.find((p) => p.vf);
-  const subsServer = players.find((p) => p.fallback);
 
-  // Message de langue : explique ce que l'on entend réellement par rapport au choix.
-  const frVersion = frembedVersionFor(sel, season, episode);
-  const backToVf = playback.lang === "vf" && vfServer ? ` La VF est sur le Serveur ${vfServer.num}.` : "";
+  // Message de langue : dit ce que l'on entend réellement, et ce qui manque.
+  const prefLabel = VERSION_LABEL[prefLang];
   let langNotice = null;
   if (source === autoSource) {
     langNotice = playbackNotice(playback, isSeries);
   } else if (isFrembed) {
-    const what = isSeries ? "cet épisode" : "ce titre";
-    if (frVersion === "vo") langNotice = `Le Serveur 1 propose ${what} en VO, sans sous-titres français.`;
-    else if (frVersion && frVersion !== playback.lang) langNotice = `Le Serveur 1 propose ${what} en ${langLabel(frVersion)}.`;
-  } else if (altPlayer.subtitles === false) {
-    langNotice = `Ce serveur est en VO sans sous-titres français — le Serveur ${subsServer.num} les affiche d'office.${backToVf}`;
-  } else if (altPlayer.subtitles === "menu") {
-    langNotice = `Version originale : choisissez les sous-titres français dans le menu du lecteur (CC).${backToVf}`;
-  } else if (playback.lang === "vf") {
-    langNotice = `Ce serveur n'a pas de VF : lecture en VO sous-titrée français.${backToVf}`;
+    if (frembedVersion !== prefLang) {
+      langNotice =
+        frembedVersion === "vo"
+          ? `${prefLabel} indisponible sur le Serveur 1 pour ${what} — il n'a que la VO, sans sous-titres.`
+          : `${prefLabel} indisponible sur le Serveur 1 pour ${what} — lecture en ${VERSION_LABEL[frembedVersion]}.`;
+    }
   } else {
-    langNotice = playbackNotice({ ...playback, reason: "subs-fallback" }, isSeries);
+    const vo = altPlayer.subtitles === false ? "ce serveur est en VO, sans sous-titres français" : `ce serveur est en VO : ${SUBS_HINT}`;
+    langNotice = frLangs.includes(prefLang)
+      ? `${vo.charAt(0).toUpperCase()}${vo.slice(1)}. La ${prefLabel} est sur le Serveur 1.`
+      : `${prefLabel} indisponible pour ${what} — ${vo}.`;
   }
   const adNotice = isFrembed ? null : "Ce serveur peut afficher des publicités tierces (uBlock Origin conseillé).";
   const notices = [showLangNotice && langNotice, showAdNotice && adNotice].filter(Boolean);
   // Langue réellement entendue avec le serveur affiché.
-  const nowPlayingLabel = isFrembed
-    ? frVersion === "vo"
-      ? "VO"
-      : langLabel(frVersion || playback.lang)
-    : altPlayer.subtitles === "fr"
-      ? "VOSTFR"
-      : "VO";
+  const nowPlayingLabel = isFrembed ? VERSION_LABEL[frembedVersion] : "VO";
 
   // Le serveur choisi reste visible dans la rangée (qui défile à l'horizontale).
   const serversRef = useRef(null);
@@ -144,17 +189,21 @@ export default function PlayerView({ sel, season, episode, lang = "vf", accent, 
         <div className="player-tools">
           {/* Langue VF / VOSTFR */}
           <div className="player-seg upper" role="group" aria-label="Langue">
-            {LANG_CHOICES.map(({ id: l, label }) => (
-              <button
-                key={l}
-                type="button"
-                className={lang === l ? "active" : ""}
-                aria-pressed={lang === l}
-                onClick={() => onLangChange?.(l)}
-              >
-                {label}
-              </button>
-            ))}
+            {LANG_CHOICES.map(({ id: l, label }) => {
+              const missing = !langsPending && !frLangs.includes(l);
+              return (
+                <button
+                  key={l}
+                  type="button"
+                  className={`${lang === l ? "active" : ""}${missing ? " is-missing" : ""}`}
+                  aria-pressed={lang === l}
+                  title={missing ? `${label} indisponible pour ${what}` : undefined}
+                  onClick={() => onLangChange?.(l)}
+                >
+                  {label}
+                </button>
+              );
+            })}
           </div>
 
           {isSeries && hasNext && (
@@ -177,6 +226,12 @@ export default function PlayerView({ sel, season, episode, lang = "vf", accent, 
       </div>
 
       <div className="player-stage" ref={stageRef}>
+        {!src ? (
+          <div className="player-waiting">
+            <span className="player-waiting-spinner" aria-hidden="true" />
+            {langsPending ? "Vérification des versions disponibles…" : "Recherche de cet animé sur ce serveur…"}
+          </div>
+        ) : (
         <iframe
           key={src}
           src={src}
@@ -187,6 +242,7 @@ export default function PlayerView({ sel, season, episode, lang = "vf", accent, 
           referrerPolicy="no-referrer"
           allowFullScreen
         />
+        )}
       </div>
 
       <div className="player-servers" ref={serversRef} role="group" aria-label="Serveurs">
@@ -203,7 +259,11 @@ export default function PlayerView({ sel, season, episode, lang = "vf", accent, 
             }}
           >
             {p.label}
-            {p.vf && <span className="server-tag">VF</span>}
+            {p.langs?.map((l) => (
+              <span key={l} className="server-tag">
+                {VERSION_LABEL[l]}
+              </span>
+            ))}
           </button>
         ))}
       </div>
