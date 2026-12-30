@@ -1,20 +1,21 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- SMRGSTREAM : monogramme S blanc sur carré de verre noir -->
   <defs>
-    <linearGradient id="base" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#2997ff"/>
-      <stop offset="1" stop-color="#00d0c0"/>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2b2e37"/>
+      <stop offset="1" stop-color="#0b0c10"/>
     </linearGradient>
-    <radialGradient id="violet" cx="0" cy="0" r="1.1">
-      <stop offset="0" stop-color="#7c5cff"/>
-      <stop offset="0.6" stop-color="#7c5cff" stop-opacity="0"/>
+    <radialGradient id="glow" cx=".5" cy="0" r=".9">
+      <stop offset="0" stop-color="#fff" stop-opacity=".16"/>
+      <stop offset="1" stop-color="#fff" stop-opacity="0"/>
     </radialGradient>
-    <radialGradient id="pink" cx="1" cy="1" r="1.1">
-      <stop offset="0" stop-color="#ff4f9a"/>
-      <stop offset="0.6" stop-color="#ff4f9a" stop-opacity="0"/>
-    </radialGradient>
+    <linearGradient id="ink" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#dfe2e8"/>
+    </linearGradient>
   </defs>
-  <rect width="64" height="64" rx="15" fill="url(#base)"/>
-  <rect width="64" height="64" rx="15" fill="url(#violet)"/>
-  <rect width="64" height="64" rx="15" fill="url(#pink)"/>
-  <path d="M25 20.6v22.8a1.6 1.6 0 0 0 2.45 1.36l18.1-11.4a1.6 1.6 0 0 0 0-2.72l-18.1-11.4A1.6 1.6 0 0 0 25 20.6z" fill="#fff"/>
+  <rect width="64" height="64" rx="15" fill="url(#bg)"/>
+  <rect width="64" height="64" rx="15" fill="url(#glow)"/>
+  <rect x=".5" y=".5" width="63" height="63" rx="14.5" fill="none" stroke="#fff" stroke-opacity=".16"/>
+  <path d="M39.59 19.36 A8.6 8.6 0 1 0 32 32 A8.6 8.6 0 1 1 24.41 44.64" fill="none" stroke="url(#ink)" stroke-width="7.4" stroke-linecap="round"/>
 </svg>
