@@ -68,22 +68,22 @@ export async function generateMetadata(props) {
   if (r.route === "collection" && col) {
     const backdrop = col.backdrop ? tmdbImage(col.backdrop, "w1280") : null;
     return {
-      title: `${col.name} — Collection — Seetaan`,
-      description: col.overview || `Les ${col.count} films de la saga ${col.name}, dans l'ordre, sur Seetaan.`,
+      title: `${col.name} — Collection — SMRGSTREAM`,
+      description: col.overview || `Les ${col.count} films de la saga ${col.name}, dans l'ordre, sur SMRGSTREAM.`,
       openGraph: { title: `${col.name} — ${col.count} films`, images: backdrop ? [backdrop] : undefined },
     };
   }
   if (r.route === "collections") {
     return {
-      title: "Collections — Seetaan",
+      title: "Collections — SMRGSTREAM",
       description: "Marvel, Avengers, Harry Potter, Star Wars… tous les films de chaque saga réunis et dans l'ordre.",
     };
   }
 
   if (r.route === "sportPlayer" && initialMatch) {
     return {
-      title: `${initialMatch.title} — Direct — Seetaan`,
-      description: `Regarder ${initialMatch.title} (${initialMatch.leagueName}) en direct sur Seetaan.`,
+      title: `${initialMatch.title} — Direct — SMRGSTREAM`,
+      description: `Regarder ${initialMatch.title} (${initialMatch.leagueName}) en direct sur SMRGSTREAM.`,
       openGraph: {
         title: `${initialMatch.title} — ${initialMatch.leagueName}`,
         images: initialMatch.thumbnail ? [initialMatch.thumbnail] : undefined,
@@ -92,14 +92,14 @@ export async function generateMetadata(props) {
   }
   if (r.route === "sports") {
     return {
-      title: "Direct — Seetaan",
-      description: "Regardez les matchs et événements sportifs en direct et à venir sur Seetaan.",
+      title: "Direct — SMRGSTREAM",
+      description: "Regardez les matchs et événements sportifs en direct et à venir sur SMRGSTREAM.",
     };
   }
   if (item) {
     const backdrop = item.backdrop ? tmdbImage(item.backdrop, "w1280") : null;
     return {
-      title: `${item.title}${item.year ? ` (${item.year})` : ""} — Seetaan`,
+      title: `${item.title}${item.year ? ` (${item.year})` : ""} — SMRGSTREAM`,
       description: item.overview || undefined,
       openGraph: {
         title: item.title,
@@ -108,8 +108,8 @@ export async function generateMetadata(props) {
       },
     };
   }
-  if (r.route === "search") return { title: `${SECTION_TITLES[r.category] || "Rechercher"} — Seetaan` };
-  if (r.route === "watchlist") return { title: "Ma liste — Seetaan" };
+  if (r.route === "search") return { title: `${SECTION_TITLES[r.category] || "Rechercher"} — SMRGSTREAM` };
+  if (r.route === "watchlist") return { title: "Ma liste — SMRGSTREAM" };
   return {};
 }
 

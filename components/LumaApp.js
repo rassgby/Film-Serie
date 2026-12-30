@@ -31,7 +31,7 @@ function firstEpisode(item) {
 }
 
 const SECTION_TITLES = { Tout: "Rechercher", Films: "Films", Séries: "Séries", Animés: "Animés" };
-const SITE_TITLE = "Seetaan";
+const SITE_TITLE = "SMRGSTREAM";
 
 // Historique du navigateur : lumaIdx compte les pages ouvertes dans l'app, pour savoir si
 // « Retour » peut revenir en arrière ou doit ouvrir la fiche (lien ouvert directement).

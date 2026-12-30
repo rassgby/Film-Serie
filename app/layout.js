@@ -17,8 +17,8 @@ const interTight = Inter_Tight({
 });
 
 export const metadata = {
-  title: "Seetaan — Films, séries et direct",
-  description: "Seetaan, le site de streaming : films, séries, animés et sport en direct.",
+  title: "SMRGSTREAM — Films, séries et direct",
+  description: "SMRGSTREAM, le site de streaming : films, séries, animés et sport en direct.",
 };
 
 export const viewport = {

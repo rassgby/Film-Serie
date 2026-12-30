@@ -644,7 +644,7 @@ function Coda({ onNav }) {
     <footer className="home-coda">
       <div className="coda-top">
         <p className="coda-line">Films, séries, animés et sport en direct.</p>
-        <nav className="liquid coda-nav" aria-label="Parcourir Seetaan">
+        <nav className="liquid coda-nav" aria-label="Parcourir SMRGSTREAM">
           {links.map((l) => (
             <Go key={l.key} className="coda-link" href={l.href} run={() => onNav(l.key)}>
               {l.label}
@@ -653,7 +653,7 @@ function Coda({ onNav }) {
         </nav>
       </div>
       <div className="coda-word" aria-hidden="true">
-        Seetaan
+        SMRGSTREAM
       </div>
     </footer>
   );

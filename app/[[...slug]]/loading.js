@@ -5,7 +5,7 @@ export default function Loading() {
     <div className="app" aria-busy="true" aria-label="Chargement">
       <header className="site-header tone-dark">
         <div className="site-header-inner">
-          <span className="wordmark">Seetaan</span>
+          <span className="wordmark">SMRGSTREAM</span>
         </div>
       </header>
       <main className="home">

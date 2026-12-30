@@ -24,7 +24,7 @@ function NavLink({ href, onGo, children, ...rest }) {
 export const HEADER_HEIGHT = 88;
 
 /**
- * En-tête Seetaan : le mot-symbole à gauche, deux boutons ronds à droite (recherche, ma liste).
+ * En-tête SMRGSTREAM : le mot-symbole à gauche, deux boutons ronds à droite (recherche, ma liste).
  * Sur une fiche, le logo laisse la place à une pastille « ‹ Catalogue » (voir la maquette).
  * `tone` : teinte de l'image sous l'en-tête (light | dark) — le texte passe en blanc sur une
  * image sombre. `surface` : teinte de la page sous le haut de page (l'accueil est sombre).
@@ -104,8 +104,8 @@ export default function Header({
               Catalogue
             </button>
           ) : (
-            <NavLink href="/" className="wordmark" aria-label="Seetaan — accueil" onGo={() => go("home")}>
-              Seetaan
+            <NavLink href="/" className="wordmark" aria-label="SMRGSTREAM — accueil" onGo={() => go("home")}>
+              SMRGSTREAM
             </NavLink>
           )}
 
