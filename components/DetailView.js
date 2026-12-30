@@ -24,6 +24,13 @@ function cardTitleSize(title = "") {
   return `min(${lines === 1 ? 140 : lines === 2 ? 88 : 62}px, ${((175 * lines) / len).toFixed(1)}cqw)`;
 }
 
+// Même calcul pour la carte large de l'ordinateur, où le titre a toute la largeur pour lui.
+function cardTitleSizeWide(title = "") {
+  const len = Math.max(String(title).length, 3);
+  const lines = len <= 26 ? 1 : len <= 54 ? 2 : 3;
+  return `min(${lines === 1 ? 110 : lines === 2 ? 84 : 64}px, ${((175 * lines) / len).toFixed(1)}cqw)`;
+}
+
 function LanguagePicker({ lang, onLangChange, compact = false, missing = [], what = "ce film" }) {
   return (
     <div className={`lang-seg${compact ? " compact" : ""}`} role="group" aria-label="Langue de lecture">
@@ -75,7 +82,11 @@ function SeasonTabs({ season, children }) {
   useEffect(() => {
     const el = ref.current;
     const active = el?.querySelector("button.active");
-    if (el && active) el.scrollLeft = Math.max(0, active.offsetLeft - el.clientWidth / 2 + active.offsetWidth / 2);
+    if (el && active) {
+      // Position de la saison choisie dans la rangée elle-même (et non dans la page)
+      const offset = active.getBoundingClientRect().left - el.getBoundingClientRect().left + el.scrollLeft;
+      el.scrollLeft = Math.max(0, offset - el.clientWidth / 2 + active.offsetWidth / 2);
+    }
     measure();
     window.addEventListener("resize", measure);
     return () => window.removeEventListener("resize", measure);
@@ -241,53 +252,62 @@ export default function DetailView({
             </h1>
 
             <div className="series-panel glass-panel">
+              {/* Titre dans la carte large de l'ordinateur (le titre géant ci-dessus sert sur téléphone) */}
+              <h1
+                className="film-title series-card-title"
+                style={{ "--title-size": cardTitleSize(sel.title), "--title-size-wide": cardTitleSizeWide(sel.title) }}
+              >
+                {sel.title}
+              </h1>
               <div className="series-head">
                 {metaParts.length > 0 && metaPills}
                 {sel.overview && <Synopsis key={sel.id} text={sel.overview} className="series-overview" limit={200} />}
               </div>
 
-              <div className="season-bar">
-                {seasons.length > 1 ? (
-                  <SeasonTabs season={season}>
-                    {seasons.map((s) => (
-                      <button
-                        key={s.season}
-                        type="button"
-                        className={s.season === season ? "active" : ""}
-                        aria-pressed={s.season === season}
-                        onClick={() => onSelectEpisode(s.season, s.episodes[0] ?? 1)}
-                      >
-                        {s.season === 0 ? "Spéciaux" : `Saison ${s.season}`}
-                      </button>
-                    ))}
-                  </SeasonTabs>
-                ) : (
-                  <span className="season-name">{seasonObj?.season === 0 ? "Spéciaux" : `Saison ${seasonObj?.season ?? season}`}</span>
-                )}
-                {seasonObj?.episodes?.length > 0 && (
-                  <span className="season-count">
-                    {seasonObj.episodes.length} épisode{seasonObj.episodes.length > 1 ? "s" : ""}
-                  </span>
-                )}
-              </div>
+              <div className="series-side">
+                <div className="season-bar">
+                  {seasons.length > 1 ? (
+                    <SeasonTabs season={season}>
+                      {seasons.map((s) => (
+                        <button
+                          key={s.season}
+                          type="button"
+                          className={s.season === season ? "active" : ""}
+                          aria-pressed={s.season === season}
+                          onClick={() => onSelectEpisode(s.season, s.episodes[0] ?? 1)}
+                        >
+                          {s.season === 0 ? "Spéciaux" : `Saison ${s.season}`}
+                        </button>
+                      ))}
+                    </SeasonTabs>
+                  ) : (
+                    <span className="season-name">{seasonObj?.season === 0 ? "Spéciaux" : `Saison ${seasonObj?.season ?? season}`}</span>
+                  )}
+                  {seasonObj?.episodes?.length > 0 && (
+                    <span className="season-count">
+                      {seasonObj.episodes.length} épisode{seasonObj.episodes.length > 1 ? "s" : ""}
+                    </span>
+                  )}
+                </div>
 
-              <div className="ep-scroll noscroll">
-                {episodesLoading && seasons.length === 0 ? (
-                  <EpisodeListSkeleton />
-                ) : seasons.length > 0 ? (
-                  <EpisodeList
-                    seriesId={sel.id}
-                    season={seasonObj?.season ?? season}
-                    episodes={seasonObj?.episodes || []}
-                    current={episode}
-                    watched={watched}
-                    fallbackImage={sel.backdrop ? tmdbImage(sel.backdrop, "w300") : null}
-                    onSelect={(ep) => onSelectEpisode(seasonObj?.season ?? season, ep)}
-                    onPlay={(ep) => playable && onPlay(sel.id, { season: seasonObj?.season ?? season, episode: ep })}
-                  />
-                ) : (
-                  <p className="panel-note">Aucun épisode disponible pour le moment.</p>
-                )}
+                <div className="ep-scroll noscroll">
+                  {episodesLoading && seasons.length === 0 ? (
+                    <EpisodeListSkeleton />
+                  ) : seasons.length > 0 ? (
+                    <EpisodeList
+                      seriesId={sel.id}
+                      season={seasonObj?.season ?? season}
+                      episodes={seasonObj?.episodes || []}
+                      current={episode}
+                      watched={watched}
+                      fallbackImage={sel.backdrop ? tmdbImage(sel.backdrop, "w300") : null}
+                      onSelect={(ep) => onSelectEpisode(seasonObj?.season ?? season, ep)}
+                      onPlay={(ep) => playable && onPlay(sel.id, { season: seasonObj?.season ?? season, episode: ep })}
+                    />
+                  ) : (
+                    <p className="panel-note">Aucun épisode disponible pour le moment.</p>
+                  )}
+                </div>
               </div>
 
               <div className="series-foot">
@@ -311,41 +331,48 @@ export default function DetailView({
           </>
         ) : (
           <div className="film-card glass-panel">
-            <h1 className="film-title" style={{ "--title-size": cardTitleSize(sel.title) }}>
+            <h1
+              className="film-title"
+              style={{ "--title-size": cardTitleSize(sel.title), "--title-size-wide": cardTitleSizeWide(sel.title) }}
+            >
               {sel.title}
             </h1>
-            {metaParts.length > 0 && metaPills}
-            {facts?.tagline && <p className="film-tagline">« {facts.tagline} »</p>}
-            {sel.overview && <Synopsis key={sel.id} text={sel.overview} />}
+            <div className="film-main">
+              {metaParts.length > 0 && metaPills}
+              {facts?.tagline && <p className="film-tagline">« {facts.tagline} »</p>}
+              {sel.overview && <Synopsis key={sel.id} text={sel.overview} />}
+            </div>
 
-            {factRows.length > 0 && (
-              <dl className="fact-list">
-                {factRows.map(([k, v]) => (
-                  <div key={k}>
-                    <dt>{k}</dt>
-                    <dd>{v}</dd>
-                  </div>
-                ))}
-              </dl>
-            )}
-
-            <div className="film-bottom">
-              {playable ? (
-                <div className="lang-block">
-                  <span className="lang-label">Langue</span>
-                  <LanguagePicker lang={lang} onLangChange={onLangChange} missing={missingLangs} what={what} />
-                  <p className="lang-caption">{languageCaption(playback, false)}</p>
-                </div>
-              ) : (
-                <p className="panel-note">La lecture est indisponible pour le moment — seules les informations du titre sont affichées.</p>
+            <div className="film-side">
+              {factRows.length > 0 && (
+                <dl className="fact-list">
+                  {factRows.map(([k, v]) => (
+                    <div key={k}>
+                      <dt>{k}</dt>
+                      <dd>{v}</dd>
+                    </div>
+                  ))}
+                </dl>
               )}
 
-              <div className="film-actions">
-                <button type="button" className="btn btn-dark btn-grow" disabled={!playable} onClick={() => playable && onPlay(sel.id)}>
-                  <PlayIcon size={17} />
-                  {playLabel}
-                </button>
-                <CircleActions inList={inList} onToggleList={onToggleList} trailer={extras?.trailer} onTrailer={() => setTrailerOpen(true)} labeled />
+              <div className="film-bottom">
+                {playable ? (
+                  <div className="lang-block">
+                    <span className="lang-label">Langue</span>
+                    <LanguagePicker lang={lang} onLangChange={onLangChange} missing={missingLangs} what={what} />
+                    <p className="lang-caption">{languageCaption(playback, false)}</p>
+                  </div>
+                ) : (
+                  <p className="panel-note">La lecture est indisponible pour le moment — seules les informations du titre sont affichées.</p>
+                )}
+
+                <div className="film-actions">
+                  <button type="button" className="btn btn-dark btn-grow" disabled={!playable} onClick={() => playable && onPlay(sel.id)}>
+                    <PlayIcon size={17} />
+                    {playLabel}
+                  </button>
+                  <CircleActions inList={inList} onToggleList={onToggleList} trailer={extras?.trailer} onTrailer={() => setTrailerOpen(true)} labeled />
+                </div>
               </div>
             </div>
           </div>

@@ -17,7 +17,7 @@ export async function GET(request) {
   try {
     const res = await fetch(
       `${TMDB_HOST}/tv/${tvId}/season/${season}/episode/${episode}?api_key=${TMDB_KEY}&language=fr-FR`,
-      { next: { revalidate: 86400 } }
+      { next: { revalidate: 86400 }, signal: AbortSignal.timeout(8000) }
     );
     if (!res.ok) return NextResponse.json({ runtime: null });
     const data = await res.json();

@@ -90,7 +90,7 @@ export async function GET(request) {
       `${TMDB_HOST}/${type}/${id}?api_key=${TMDB_KEY}&language=fr-FR` +
         `&append_to_response=${type === "tv" ? "aggregate_credits,content_ratings" : "credits,release_dates"},videos,recommendations,similar` +
         `&include_video_language=fr,en,null`,
-      { next: { revalidate: 86400 } }
+      { next: { revalidate: 86400 }, signal: AbortSignal.timeout(8000) }
     );
     if (!res.ok) return NextResponse.json({ cast: [], trailer: null, recommendations: [] }, { status: res.status });
     const data = await res.json();

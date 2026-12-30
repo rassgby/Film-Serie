@@ -12,7 +12,7 @@ async function fetchSeason(id, season, language) {
   try {
     const res = await fetch(
       `${TMDB_HOST}/tv/${id}/season/${season}?api_key=${TMDB_KEY}&language=${language}`,
-      { next: { revalidate: 86400 } }
+      { next: { revalidate: 86400 }, signal: AbortSignal.timeout(8000) }
     );
     return res.ok ? await res.json() : null;
   } catch {
@@ -46,5 +46,7 @@ export async function GET(request) {
     };
   });
 
-  return NextResponse.json({ episodes }, { headers: { "Cache-Control": "public, s-maxage=86400, stale-while-revalidate=604800" } });
+  // Une des deux langues a échoué (TMDB lent) : liste incomplète gardée 10 min seulement.
+  const cacheControl = fr && en ? "public, s-maxage=86400, stale-while-revalidate=604800" : "public, s-maxage=600";
+  return NextResponse.json({ episodes }, { headers: { "Cache-Control": cacheControl } });
 }

@@ -1254,10 +1254,6 @@ html:has(main.home) {
   margin-bottom: clamp(10px, 1vw, 16px);
 }
 
-.hs-collection {
-  margin: clamp(26px, 2.6vw, 40px) 0 clamp(34px, 3.4vw, 52px);
-}
-
 /* Apparition à l'arrivée dans l'écran */
 .hs .rv {
   transition: opacity 0.8s var(--ease), transform 0.9s var(--ease);
@@ -1283,27 +1279,9 @@ html:has(main.home) {
   min-width: 0;
 }
 
-.hs-kicker {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin: 0 0 8px;
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--t-ink-3);
-}
-
 .hs-index {
   font-variant-numeric: tabular-nums;
   color: var(--t-ink);
-}
-
-.hs-rule {
-  width: 26px;
-  height: 1px;
-  background: currentColor;
 }
 
 .hs-title {
@@ -1322,15 +1300,6 @@ html:has(main.home) {
   align-items: center;
   gap: 22px;
   min-width: 0;
-}
-
-.hs-blurb {
-  margin: 0;
-  max-width: 300px;
-  font-size: 14px;
-  line-height: 1.4;
-  text-align: right;
-  color: var(--t-ink-2);
 }
 
 .hs-controls {
@@ -1923,64 +1892,7 @@ html:has(main.home) {
   overflow: hidden;
 }
 
-/* Carte affiche : verre au bord, reflet qui suit la souris, légère inclinaison */
-.ptile {
-  flex: 0 0 auto;
-  width: var(--tile-w);
-  min-width: 0;
-  scroll-snap-align: start;
-}
-
-.ptile-card {
-  position: relative;
-  aspect-ratio: 2 / 3;
-  border-radius: 22px;
-  transform: perspective(900px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) translateY(var(--lift, 0px));
-  box-shadow: 0 20px 36px -22px rgba(24, 28, 40, 0.55), 0 2px 5px rgba(24, 28, 40, 0.08);
-  transition: transform 0.7s var(--ease), box-shadow 0.6s var(--ease);
-}
-
-.ptile-card:hover {
-  --lift: -6px;
-  box-shadow: 0 36px 54px -26px rgba(24, 28, 40, 0.7), 0 2px 5px rgba(24, 28, 40, 0.08);
-  transition: transform 0.18s ease-out, box-shadow 0.6s var(--ease);
-}
-
-.ptile-card::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  pointer-events: none;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.5);
-}
-
-.ptile-link {
-  position: absolute;
-  inset: 0;
-  display: block;
-  border-radius: inherit;
-  overflow: hidden;
-}
-
-.ptile-art {
-  position: absolute;
-  inset: 0;
-  display: block;
-  background: var(--mist-3);
-}
-
-.ptile-art img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  transition: transform 0.9s var(--ease), filter 0.7s ease;
-}
-
-.ptile-card:hover .ptile-art img {
-  transform: scale(1.05);
-}
-
+/* Reflet qui suit la souris sur les cartes (paysage, reprise, collections, accueil mobile) */
 .ptile-shine {
   position: absolute;
   inset: 0;
@@ -1995,47 +1907,8 @@ html:has(main.home) {
   transition: opacity 0.5s ease;
 }
 
-.ptile-card:hover .ptile-shine,
 .ccard:hover .ptile-shine {
   opacity: 1;
-}
-
-.ptile-play {
-  position: absolute;
-  right: 10px;
-  bottom: 10px;
-  z-index: 2;
-  width: 44px;
-  height: 44px;
-  opacity: 0;
-  transform: translateY(8px) scale(0.9);
-  transition: opacity 0.35s ease, transform 0.45s var(--ease);
-}
-
-.ptile-play svg {
-  margin-left: 2px;
-}
-
-.ptile-card:hover .ptile-play {
-  opacity: 1;
-  transform: none;
-}
-
-.ptile-title {
-  margin-top: 13px;
-  font-size: 15px;
-  font-weight: 600;
-  letter-spacing: -0.01em;
-  color: var(--t-ink);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.ptile-meta {
-  margin-top: 3px;
-  font-size: 13px;
-  color: var(--t-ink-3);
 }
 
 /* Reprendre la lecture : cartes paysage avec plaque de verre */
@@ -2209,161 +2082,6 @@ html:has(main.home) {
   z-index: 1;
 }
 
-/* Collection : textes et boutons du titre mis en avant */
-.coll-meta {
-  margin: 0 0 12px;
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: rgba(255, 255, 255, 0.74);
-}
-
-.coll-logo {
-  display: block;
-  max-width: min(380px, 80%);
-  max-height: clamp(70px, 8vw, 130px);
-  width: auto;
-  height: auto;
-  object-fit: contain;
-  object-position: left bottom;
-  filter: drop-shadow(0 4px 24px rgba(0, 0, 0, 0.45));
-}
-
-.coll-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  margin-top: 20px;
-}
-
-.coll-actions .btn {
-  height: 46px;
-  padding: 0 22px;
-  font-size: 15px;
-}
-
-/* Collection : grand panneau sombre, le fond suit l'affiche survolée */
-.coll {
-  position: relative;
-  isolation: isolate;
-  overflow: hidden;
-  overflow: clip;
-  margin: 0 calc(var(--edge) - var(--gutter));
-  padding: clamp(28px, 3vw, 44px) calc(var(--gutter) - var(--edge)) clamp(20px, 2vw, 30px);
-  border-radius: 40px;
-  color: #fff;
-  background: #101116;
-  box-shadow: 0 50px 100px -50px rgba(0, 0, 0, 0.9), inset 0 0 0 1px rgba(255, 255, 255, 0.08);
-}
-
-.coll-bg,
-.coll-layer,
-.coll-layer img {
-  position: absolute;
-  inset: 0;
-  display: block;
-  width: 100%;
-  height: 100%;
-}
-
-.coll-bg {
-  z-index: -2;
-}
-
-.coll-layer {
-  opacity: 0;
-  transition: opacity 0.9s ease;
-}
-
-.coll-layer.is-on {
-  opacity: 1;
-}
-
-.coll-layer img {
-  object-fit: cover;
-  object-position: center 25%;
-}
-
-.coll-veil {
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  pointer-events: none;
-  background:
-    linear-gradient(90deg, rgba(8, 9, 12, 0.8) 0%, rgba(8, 9, 12, 0.5) 40%, rgba(8, 9, 12, 0.08) 72%),
-    linear-gradient(180deg, rgba(8, 9, 12, 0.62) 0%, rgba(8, 9, 12, 0) 28%, rgba(8, 9, 12, 0) 55%, rgba(8, 9, 12, 0.72) 100%);
-}
-
-.coll-inner {
-  position: relative;
-}
-
-.coll .hs-head,
-.coll-now {
-  text-shadow: 0 1px 18px rgba(0, 0, 0, 0.35);
-}
-
-.coll-now {
-  max-width: 540px;
-  padding: clamp(40px, 7vw, 110px) 0 26px;
-  animation: fadeUp 0.7s var(--ease) both;
-}
-
-.coll-name {
-  margin: 0;
-  font-family: var(--font-display);
-  font-size: clamp(36px, 4vw, 64px);
-  font-weight: 700;
-  line-height: 0.92;
-  letter-spacing: -0.05em;
-  text-wrap: balance;
-}
-
-.coll-overview {
-  margin: 14px 0 0;
-  font-size: 16px;
-  line-height: 1.5;
-  color: rgba(255, 255, 255, 0.8);
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-
-.coll-tray {
-  --tile-w: clamp(118px, 9.4vw, 150px);
-  border-radius: 32px;
-  overflow: hidden;
-}
-
-.coll-tray .rail-arrow {
-  top: calc(50% - 22px);
-}
-
-.coll-tray .rail-arrow.is-prev {
-  left: 12px;
-}
-
-.coll-tray .rail-arrow.is-next {
-  right: 12px;
-}
-
-.coll-rail {
-  margin: 0;
-  padding: 16px 16px 18px;
-  scroll-padding-inline: 16px;
-}
-
-.coll-rail .ptile-title {
-  margin-top: 10px;
-  font-size: 14px;
-}
-
-.coll-rail .ptile-meta {
-  font-size: 12px;
-}
-
 /* Fin de page : navigation de verre et grand logotype */
 .home-coda {
   position: relative;
@@ -2430,8 +2148,24 @@ html:has(main.home) {
   user-select: none;
 }
 
+/* Signature tout en bas de la page */
+.coda-credit {
+  position: relative;
+  margin: 0;
+  padding: clamp(14px, 1.6vw, 22px) 0 clamp(22px, 2.4vw, 34px);
+  font-size: 14px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  text-align: center;
+  color: var(--t-ink-3);
+}
+
+.coda-credit strong {
+  font-weight: 700;
+  color: var(--t-ink-2);
+}
+
 @media (hover: none) {
-  .ptile-play,
   .rail-arrow {
     display: none;
   }
@@ -2445,10 +2179,6 @@ html:has(main.home) {
   .hs[data-reveal="out"] .rv {
     opacity: 1;
     transform: none;
-  }
-
-  .ptile-card {
-    transform: none !important;
   }
 
   .hp,
@@ -3139,6 +2869,23 @@ html:has(main.home) {
   animation: fadeUp 0.7s var(--ease) 0.05s both;
 }
 
+/* Groupes de la carte du film : sans effet sur téléphone (le contenu reste en une colonne),
+   ils forment les deux colonnes de la carte large sur ordinateur. */
+.film-main,
+.film-side,
+.series-side {
+  display: contents;
+}
+
+.series-side > .season-bar {
+  flex-shrink: 0;
+}
+
+/* Titre de la série dans la carte : seulement sur ordinateur (le titre géant sert sur téléphone) */
+.series-card-title {
+  display: none;
+}
+
 /* Genre, durée, année, âge et note : une rangée de pastilles */
 .meta-pills {
   list-style: none;
@@ -3169,6 +2916,19 @@ html:has(main.home) {
   background: rgba(255, 214, 102, 0.16);
   box-shadow: inset 0 0 0 1px rgba(255, 214, 102, 0.3);
   color: #ffe08a;
+}
+
+/* Carte étroite : pastilles plus compactes, pour qu'elles tiennent sur une ligne */
+@container (max-width: 540px) {
+  .meta-pills {
+    gap: 6px;
+  }
+
+  .meta-pills li {
+    height: 29px;
+    padding: 0 10px;
+    font-size: 13px;
+  }
 }
 
 .tone-light .meta-pills li {
@@ -3772,7 +3532,6 @@ html:has(main.home) {
     column-gap: 14px;
   }
 }
-
 
 /* Distribution */
 .cast-row {
@@ -5565,6 +5324,242 @@ html:has(main.home) {
   }
 }
 
+/* Ordinateur : la carte du film est au milieu de l'écran (en largeur, et en hauteur entre
+   l'en-tête et le bas) et ses espacements suivent la hauteur de l'écran, pour garder les mêmes
+   proportions et une marge égale au-dessus et au-dessous, au lieu de s'étirer jusqu'en bas. */
+@media (min-width: 981px) {
+  /* La carte est dans l'espace situé sous les boutons de l'en-tête (qui finissent à
+     --header-h − 24px), un peu plus bas que le milieu : les deux rangées vides se partagent
+     l'espace libre, nettement plus pour celle du haut (2,6 pour 1), 16px au minimum. */
+  .detail-stage.is-film {
+    padding-top: calc(var(--header-h) - 24px);
+    padding-bottom: 0;
+    grid-template-rows: minmax(16px, 2.6fr) auto minmax(16px, 1fr);
+    /* …et au milieu de l'écran en largeur, sur une bonne partie de celle-ci : deux colonnes
+       vides égales de part et d'autre */
+    grid-template-columns: minmax(0, 1fr) min(100%, clamp(860px, 80vw, 1400px)) minmax(0, 1fr);
+    column-gap: 0;
+  }
+
+  /* Carte large : le titre sur toute la largeur, puis deux colonnes — à gauche les pastilles,
+     l'accroche et le résumé ; à droite la fiche, la langue et les boutons. */
+  .detail-stage.is-film .film-card {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+    column-gap: clamp(28px, 3vw, 52px);
+    padding-left: clamp(32px, 3.2vw, 56px);
+    padding-right: clamp(32px, 3.2vw, 56px);
+  }
+
+  .detail-stage.is-film .film-title {
+    grid-column: 1 / -1;
+    font-size: min(var(--title-size-wide, var(--title-size, 96px)), 12vh);
+  }
+
+  .film-main {
+    display: block;
+    grid-column: 1;
+    grid-row: 2;
+    min-width: 0;
+    container-type: inline-size;
+  }
+
+  .film-side {
+    display: flex;
+    flex-direction: column;
+    grid-column: 2;
+    grid-row: 2;
+    min-width: 0;
+    container-type: inline-size;
+    padding-left: clamp(28px, 3vw, 52px);
+    border-left: 1px solid var(--t-line);
+  }
+
+  .film-side .fact-list {
+    margin-top: 0;
+    padding-top: 0;
+    border-top: 0;
+  }
+
+  .film-side .film-bottom {
+    margin-top: auto;
+  }
+
+  /* Le résumé a la hauteur de la colonne de droite pour lui */
+  .film-main .film-overview.clamped {
+    -webkit-line-clamp: 5;
+  }
+
+  /* Série : la même carte large, au même endroit. Le titre sur toute la largeur ; à gauche les
+     pastilles, le résumé, la langue et la lecture ; à droite les saisons et les épisodes, qui
+     défilent dans leur colonne. */
+  .detail-stage.is-series {
+    padding-top: calc(var(--header-h) - 24px);
+    padding-bottom: 0;
+    grid-template-rows: minmax(16px, 2.6fr) auto minmax(16px, 1fr);
+    grid-template-columns: minmax(0, 1fr) min(100%, clamp(860px, 80vw, 1400px)) minmax(0, 1fr);
+    column-gap: 0;
+    align-items: stretch;
+  }
+
+  .detail-stage.is-series .series-giant {
+    display: none;
+  }
+
+  .detail-stage.is-series .series-panel {
+    grid-column: 2;
+    grid-row: 2;
+    align-self: center;
+    height: auto;
+    min-height: 0;
+    max-height: none;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+    grid-template-rows: auto 1fr auto auto;
+    column-gap: clamp(28px, 3vw, 52px);
+    padding: clamp(26px, 4vh, 46px) clamp(32px, 3.2vw, 56px) clamp(22px, 3.4vh, 40px);
+  }
+
+  .detail-stage.is-series .series-card-title {
+    display: block;
+    grid-column: 1 / -1;
+    grid-row: 1;
+    font-size: min(var(--title-size-wide, var(--title-size, 96px)), 12vh);
+    margin-bottom: clamp(12px, 1.6vh, 22px);
+  }
+
+  .detail-stage.is-series .series-head {
+    grid-column: 1;
+    grid-row: 2;
+    align-self: start;
+  }
+
+  .detail-stage.is-series .series-overview.clamped {
+    -webkit-line-clamp: 5;
+  }
+
+  /* Langue et boutons ronds sur une ligne, la lecture en dessous sur toute la largeur */
+  .detail-stage.is-series .series-foot {
+    grid-column: 1;
+    grid-row: 3;
+    flex-wrap: wrap;
+    margin-top: clamp(14px, 2vh, 24px);
+  }
+
+  .detail-stage.is-series .series-play {
+    order: 3;
+    flex-basis: 100%;
+  }
+
+  .detail-stage.is-series .series-foot-actions {
+    margin-left: auto;
+  }
+
+  .detail-stage.is-series .series-panel > .lang-caption {
+    grid-column: 1;
+    grid-row: 4;
+  }
+
+  /* Colonne des épisodes : sa hauteur suit celle de la colonne de gauche (avec un minimum),
+     la liste défile à l'intérieur au lieu d'agrandir la carte. */
+  .series-side {
+    grid-column: 2;
+    grid-row: 2 / 5;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: clamp(300px, 42vh, 500px);
+    container-type: size;
+    padding-left: clamp(28px, 3vw, 52px);
+    border-left: 1px solid var(--t-line);
+  }
+
+  .series-side > .season-bar {
+    margin-top: 0;
+  }
+
+  .series-side > .ep-scroll {
+    flex: 1 1 0;
+    min-height: 0;
+    margin-top: 6px;
+  }
+
+  .film-card {
+    grid-row: 2;
+    align-self: center;
+    padding-top: clamp(26px, 4vh, 46px);
+    padding-bottom: clamp(22px, 3.4vh, 40px);
+  }
+
+  .film-title {
+    font-size: min(var(--title-size, 96px), 12vh);
+    margin-bottom: clamp(12px, 1.6vh, 22px);
+  }
+
+  .film-tagline {
+    margin-top: clamp(10px, 1.4vh, 18px);
+    font-size: clamp(14.5px, 1.75vh, 16.5px);
+  }
+
+  .film-overview-wrap {
+    margin-top: clamp(12px, 1.7vh, 22px);
+  }
+
+  .film-overview {
+    font-size: clamp(15px, 1.95vh, 17.5px);
+  }
+
+  .fact-list {
+    margin-top: clamp(14px, 2vh, 26px);
+    padding-top: clamp(12px, 1.7vh, 20px);
+    gap: clamp(5px, 1vh, 10px);
+  }
+
+  .fact-list > div {
+    font-size: clamp(15px, 1.85vh, 16.5px);
+  }
+
+  .film-bottom {
+    padding-top: clamp(16px, 2.4vh, 28px);
+  }
+
+  .film-bottom .lang-block {
+    gap: clamp(8px, 1.3vh, 12px);
+  }
+
+  .film-bottom .lang-seg > button {
+    height: clamp(44px, 5.8vh, 52px);
+  }
+
+  .film-actions {
+    padding-top: clamp(12px, 1.9vh, 22px);
+  }
+
+  .film-actions .btn,
+  .film-actions .round-btn-lg,
+  .film-card .trailer-btn {
+    height: clamp(48px, 6.4vh, 58px);
+  }
+
+  .film-actions .round-btn-lg {
+    width: clamp(48px, 6.4vh, 58px);
+  }
+
+  @container (max-width: 470px) {
+    .film-card .trailer-btn {
+      width: clamp(48px, 6.4vh, 58px);
+    }
+  }
+}
+
+/* Écran moyen en hauteur : résumé sur 3 lignes (« Lire la suite » pour le reste) */
+@media (min-width: 981px) and (max-height: 940px) {
+  .film-overview.clamped {
+    -webkit-line-clamp: 3;
+  }
+}
+
 /* Écrans d'ordinateur peu hauts : la carte du film et le panneau des épisodes se resserrent
    pour que le bouton de lecture reste dans l'écran. */
 @media (min-width: 981px) and (max-height: 860px) {
@@ -5862,7 +5857,6 @@ html:has(main.home) {
     height: 50px;
   }
 
-
   .hero-more {
     display: none;
   }
@@ -6134,9 +6128,6 @@ html:has(main.home) {
 
 /* Accueil, sections : tablette et téléphone */
 @media (max-width: 980px) {
-  .hs-blurb {
-    display: none;
-  }
 
   .home-sections {
     --card-w: clamp(200px, 30vw, 260px);
@@ -6152,10 +6143,6 @@ html:has(main.home) {
 
   .hs {
     margin-bottom: 6px;
-  }
-
-  .hs-collection {
-    margin: 22px 0 30px;
   }
 
   .row-title,
@@ -6205,28 +6192,8 @@ html:has(main.home) {
     display: none;
   }
 
-  .ptile-card {
-    border-radius: 18px;
-  }
-
   .ccard {
     width: 82vw;
-  }
-
-  .coll {
-    border-radius: 30px;
-  }
-
-  .coll-now {
-    padding-top: 150px;
-  }
-
-  .coll-name {
-    font-size: 34px;
-  }
-
-  .coll-tray {
-    border-radius: 24px;
   }
 
   .coda-word {

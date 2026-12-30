@@ -18,7 +18,7 @@ export async function GET(request) {
   try {
     const tmdbRes = await fetch(
       `https://api.themoviedb.org/3/search/multi?api_key=${TMDB_KEY}&language=fr-FR&query=${encodeURIComponent(q)}`,
-      { next: { revalidate: 3600 } }
+      { next: { revalidate: 3600 }, signal: AbortSignal.timeout(8000) }
     );
 
     if (!tmdbRes.ok) {

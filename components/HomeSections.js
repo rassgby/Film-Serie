@@ -9,8 +9,8 @@ import { kindOf } from "./PosterCard";
 
 /* ==========================================================================
    Accueil, sous le haut de page : rangées denses de cartes paysage (image + logo
-   du titre), top 10 à grands chiffres, aperçu qui s'agrandit au survol, et un
-   panneau « collection ». Surfaces en verre « liquide » sur le fond brumeux.
+   du titre), top 10 à grands chiffres et aperçu qui s'agrandit au survol.
+   Surfaces en verre « liquide » sur le fond brumeux.
    ========================================================================== */
 
 const RAIL_LIMIT = 30;
@@ -514,116 +514,8 @@ function RailSection({ section, onOpen, onBrowse, preview }) {
   );
 }
 
-// Affiche portrait du panneau collection.
-function PosterTile({ item, i = 0, onOpen, onPlay, onFocusItem }) {
-  const poster = item.poster ? tmdbImage(item.poster, "w342") : null;
-  return (
-    <div className="ptile rv" style={{ "--i": Math.min(i, 8) }} onPointerEnter={onFocusItem} onFocus={onFocusItem}>
-      <div className="ptile-card" {...sheen(10)}>
-        <Go className="ptile-link" href={titlePath(item)} run={() => onOpen(item.id)} aria-label={`${item.title}, ${item.metaLine || kindOf(item)}`}>
-          <span className="ptile-art" style={{ background: item.bg }}>
-            {poster && (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={poster} alt="" loading="lazy" decoding="async" />
-            )}
-          </span>
-        </Go>
-        <span className="ptile-shine" aria-hidden="true" />
-        {item.playable !== false && (
-          <Go
-            className="liquid liquid-round ptile-play"
-            href={playerPath(item)}
-            run={() => onPlay(item.id)}
-            aria-label={`Regarder ${item.title}`}
-            tabIndex={-1}
-          >
-            <PlayIcon size={17} />
-          </Go>
-        )}
-      </div>
-      <div className="ptile-title">{item.title}</div>
-      <div className="ptile-meta">{item.metaLine}</div>
-    </div>
-  );
-}
-
-// Collection : un grand panneau sombre dont le fond suit l'affiche survolée.
-function CollectionSection({ section, onOpen, onPlay }) {
-  const items = section.items.slice(0, RAIL_LIMIT);
-  const [active, setActive] = useState(() => Math.max(0, items.findIndex((t) => t.backdrop)));
-  // Fonds déjà affichés : on les garde pour un fondu enchaîné d'une affiche à l'autre.
-  const [seen, setSeen] = useState(() => new Set([active]));
-  const item = items[active] || items[0];
-  if (!item) return null;
-  const show = (i) => {
-    setActive(i);
-    setSeen((prev) => (prev.has(i) ? prev : new Set(prev).add(i)));
-  };
-  const meta = [kindOf(item), item.year, item.genres?.[0]].filter(Boolean).join(" · ");
-  return (
-    <Section className="hs-collection">
-      <div className="coll tone-dark rv">
-        <div className="coll-bg" aria-hidden="true">
-          {items.map((t, i) =>
-            seen.has(i) ? (
-              <span key={`${t.id}-${i}`} className={`coll-layer${i === active ? " is-on" : ""}`} style={{ background: t.bg }}>
-                {artOf(t, "w1280") && (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={artOf(t, "w1280")} alt="" decoding="async" />
-                )}
-              </span>
-            ) : null
-          )}
-        </div>
-        <span className="coll-veil" aria-hidden="true" />
-        <div className="coll-inner">
-          <header className="hs-head">
-            <div className="hs-head-main">
-              <p className="hs-kicker">
-                <span className="hs-rule" aria-hidden="true" />
-                {section.kicker}
-              </p>
-              <h2 className="hs-title">{section.title}</h2>
-            </div>
-            {section.blurb && <p className="hs-blurb">{section.blurb}</p>}
-          </header>
-          <div className="coll-now" key={item.id} aria-live="polite">
-            <p className="coll-meta">{meta}</p>
-            {item.logo ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img className="coll-logo" src={tmdbImage(item.logo, "w500")} alt={item.title} />
-            ) : (
-              <p className="coll-name">{item.title}</p>
-            )}
-            {item.overview && <p className="coll-overview">{item.overview}</p>}
-            <div className="coll-actions">
-              {item.playable !== false && (
-                <Go className="btn btn-light" href={playerPath(item)} run={() => onPlay(item.id)}>
-                  <PlayIcon size={16} />
-                  Regarder
-                </Go>
-              )}
-              <Go className="liquid dark liquid-pill" href={titlePath(item)} run={() => onOpen(item.id)}>
-                En savoir plus
-              </Go>
-            </div>
-          </div>
-          <div className="liquid dark coll-tray">
-            <Rail label={section.title} className="coll-rail">
-              {items.map((t, i) => (
-                <PosterTile key={`${t.id}-${i}`} item={t} i={i} onOpen={onOpen} onPlay={onPlay} onFocusItem={() => show(i)} />
-              ))}
-            </Rail>
-          </div>
-        </div>
-      </div>
-    </Section>
-  );
-}
-
 const LAYOUTS = {
   top10: TopTenSection,
-  collection: CollectionSection,
   collections: CollectionsRow,
   rail: RailSection,
 };
@@ -655,6 +547,9 @@ function Coda({ onNav }) {
       <div className="coda-word" aria-hidden="true">
         SMRGSTREAM
       </div>
+      <p className="coda-credit">
+        Fait par <strong>Goudiaby</strong> pour la famille et les amis
+      </p>
     </footer>
   );
 }

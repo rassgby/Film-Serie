@@ -738,7 +738,6 @@ export default function LumaApp({
       .filter((t) => t.releaseDate && (today - new Date(t.releaseDate).getTime()) / 86400000 <= 120)
       .sort(byDateDesc);
 
-    const spiderman = catalog.filter((t) => t.isSpiderman);
     const animes = catalog.filter((t) => t.isAnime);
     const classics = catalog.filter((t) => t.type === "movie" && !t.isRecent && !t.isAnime && !t.isSpiderman && (t.year || 0) < 2024);
     const series = catalog.filter((t) => t.type === "tv" && !t.isAnime);
@@ -788,7 +787,7 @@ export default function LumaApp({
     // commence par des titres différents.
     const shownCount = new Map();
     const markShown = (list) => list.slice(0, 8).forEach((t) => shownCount.set(t.id, (shownCount.get(t.id) || 0) + 1));
-    [trending, recentMovies, recentSeries, spiderman, animes].forEach(markShown);
+    [trending, recentMovies, recentSeries, animes].forEach(markShown);
     const moods = [];
     for (const m of MOODS) {
       if (moods.length >= 6) break;
@@ -811,14 +810,6 @@ export default function LumaApp({
       { id: "trending-movies", title: "Films tendance", category: "Films", items: trendingMovies.map(openItem) },
       { id: "new-movies", title: "Nouveautés au cinéma", category: "Films", items: recentMovies.map(openItem) },
       { id: "series-now", title: "Séries du moment", category: "Séries", items: recentSeries.map(openItem) },
-      {
-        id: "marvel",
-        kicker: "Collection",
-        title: "Spider-Man & l'univers Marvel",
-        blurb: "Toute la saga, des premiers films aux dernières sorties.",
-        layout: "collection",
-        items: spiderman.map(openItem),
-      },
       { id: "anime", title: "Animés populaires", category: "Animés", items: animes.map(openItem) },
       ...moods.slice(0, 3),
       { id: "classics", title: "Les classiques", category: "Films", mono: true, items: classics.map(openItem) },
