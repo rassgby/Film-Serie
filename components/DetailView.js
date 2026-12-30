@@ -1,11 +1,119 @@
 "use client";
-import { useCallback, useState } from "react";
-import { FilmIcon, PlayIcon, PlusIcon, StarIcon } from "./Icons";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { CheckIcon, FilmIcon, PlayIcon, PlusIcon, StarIcon } from "./Icons";
 import { CastRow, TrailerModal, useTitleExtras } from "./DetailExtras";
 import { tmdbImage } from "../lib/vidzy";
-import { LANG_CHOICES, langLabel, playbackNotice, resolvePlayback } from "../lib/lang";
+import { playbackNotice, resolvePlayback } from "../lib/lang";
+import { useImageTone } from "../lib/useImageTone";
 import PosterCard, { kindOf } from "./PosterCard";
-import EpisodeGrid, { EpisodeGridSkeleton } from "./EpisodeGrid";
+import EpisodeList, { EpisodeListSkeleton, formatRuntime } from "./EpisodeList";
+import { giantTitleSize } from "./HomeView";
+import { collectionPath, isPlainClick } from "../lib/routes";
+
+// Langues proposées, dans les mots de la maquette (« Langue du film »).
+const LANG_OPTIONS = [
+  { id: "vf", label: "Français" },
+  { id: "vostfr", label: "VO sous-titrée" },
+];
+
+/** Titre noir de la carte : rempli à la largeur de la carte (unités cqw), sur 1 à 3 lignes. */
+function cardTitleSize(title = "") {
+  const len = Math.max(String(title).length, 3);
+  const lines = len <= 9 ? 1 : len <= 22 ? 2 : 3;
+  return `min(${lines === 1 ? 140 : lines === 2 ? 88 : 62}px, ${((175 * lines) / len).toFixed(1)}cqw)`;
+}
+
+function LanguagePicker({ lang, onLangChange, compact = false }) {
+  return (
+    <div className={`lang-seg${compact ? " compact" : ""}`} role="group" aria-label="Langue de lecture">
+      {LANG_OPTIONS.map(({ id, label }) => (
+        <button key={id} type="button" className={lang === id ? "active" : ""} aria-pressed={lang === id} onClick={() => onLangChange?.(id)}>
+          {compact ? (id === "vf" ? "VF" : "VOSTFR") : label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+// Résumé replié sur quelques lignes pour que la carte tienne dans l'écran, comme la maquette.
+function Synopsis({ text, className = "film-overview", limit = 260 }) {
+  const [open, setOpen] = useState(false);
+  const long = text.length > limit;
+  return (
+    <div className={`${className}-wrap film-overview-wrap`}>
+      <p className={`${className}${long && !open ? " clamped" : ""}`}>{text}</p>
+      {long && (
+        <button type="button" className="text-btn" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
+          {open ? "Réduire" : "Lire la suite"}
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** Onglets de saisons : défilent quand il y en a beaucoup, la saison choisie restant visible. */
+function SeasonTabs({ season, children }) {
+  const ref = useRef(null);
+  const [edge, setEdge] = useState({ overflow: false, end: false });
+  const measure = useCallback(() => {
+    const el = ref.current;
+    if (!el) return;
+    setEdge({ overflow: el.scrollWidth > el.clientWidth + 1, end: el.scrollLeft + el.clientWidth >= el.scrollWidth - 2 });
+  }, []);
+  useEffect(() => {
+    const el = ref.current;
+    const active = el?.querySelector("button.active");
+    if (el && active) el.scrollLeft = Math.max(0, active.offsetLeft - el.clientWidth / 2 + active.offsetWidth / 2);
+    measure();
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
+  }, [season, measure]);
+  return (
+    <div
+      ref={ref}
+      className={`season-seg noscroll${edge.overflow ? " is-overflowing" : ""}${edge.end ? " at-end" : ""}`}
+      role="group"
+      aria-label="Saisons"
+      onScroll={measure}
+    >
+      {children}
+    </div>
+  );
+}
+
+function languageCaption(playback, isSeries) {
+  const notice = playbackNotice(playback, isSeries);
+  if (notice) return notice;
+  return playback.lang === "vf" ? "Version française." : "Version originale, sous-titres en français.";
+}
+
+function CircleActions({ inList, onToggleList, trailer, onTrailer, labeled = false }) {
+  return (
+    <>
+      {trailer &&
+        (labeled ? (
+          <button type="button" className="btn btn-outline trailer-btn" onClick={onTrailer} title="Bande-annonce">
+            <FilmIcon size={18} />
+            <span className="trailer-btn-label">Bande-annonce</span>
+          </button>
+        ) : (
+          <button type="button" className="round-btn round-btn-lg outline" onClick={onTrailer} aria-label="Bande-annonce" title="Bande-annonce">
+            <FilmIcon size={19} />
+          </button>
+        ))}
+      <button
+        type="button"
+        className={`round-btn round-btn-lg outline${inList ? " on" : ""}`}
+        onClick={onToggleList}
+        aria-pressed={inList}
+        aria-label={inList ? "Retirer de ma liste" : "Ajouter à ma liste"}
+        title={inList ? "Dans ma liste" : "Ajouter à ma liste"}
+      >
+        {inList ? <CheckIcon size={20} /> : <PlusIcon size={21} />}
+      </button>
+    </>
+  );
+}
 
 export default function DetailView({
   sel,
@@ -20,8 +128,10 @@ export default function DetailView({
   onPlay,
   onOpen,
   onToggleList,
+  onOpenCollection,
   lang = "vf",
   onLangChange,
+  onToneChange,
 }) {
   const isSeries = sel.type === "tv";
   const seasons = sel.seasons || [];
@@ -29,13 +139,20 @@ export default function DetailView({
   const playable = sel.playable !== false;
   // Ce qui sera réellement lu pour la langue choisie (et l'épisode sélectionné).
   const playback = resolvePlayback(sel, lang, season, episode);
-  const langNotice = playbackNotice(playback, isSeries);
   // Série déjà commencée et épisode sélectionné = dernier lancé → « Reprendre ».
   const isResume = isSeries && resume && resume.season === season && resume.episode === episode;
 
   const extras = useTitleExtras(sel.id, sel.type);
+  const facts = extras?.facts;
   const [trailerOpen, setTrailerOpen] = useState(false);
   const closeTrailer = useCallback(() => setTrailerOpen(false), []);
+
+  const image = sel.backdrop ? tmdbImage(sel.backdrop, "w1280") : sel.poster ? tmdbImage(sel.poster, "w780") : null;
+  const tone = useImageTone(sel.backdrop ? tmdbImage(sel.backdrop, "w300") : sel.poster ? tmdbImage(sel.poster, "w185") : null, "dark");
+  useEffect(() => {
+    onToneChange?.(tone);
+  }, [tone, onToneChange]);
+
   const kind = isSeries ? "Série" : "Film";
   // Recommandations TMDB pour ce titre ; en attendant (ou à défaut), d'autres titres du catalogue.
   const recommendations = !extras
@@ -44,143 +161,194 @@ export default function DetailView({
       ? extras.recommendations.map((t) => ({ ...t, metaLine: `${t.year ? `${t.year} · ` : ""}${t.isAnime ? "Animé" : kind}` }))
       : similar;
 
+  const seasonCount = facts?.seasonCount || seasons.filter((s) => s.season > 0).length;
+  const metaParts = [
+    sel.genres?.[0] || kindOf(sel),
+    isSeries ? (seasonCount ? `${seasonCount} saison${seasonCount > 1 ? "s" : ""}` : null) : formatRuntime(facts?.runtime),
+    sel.year,
+    facts?.certification,
+  ]
+    .filter(Boolean);
+  const ratingText = sel.rating ? sel.rating.toFixed(1).replace(".", ",") : null;
+  const metaPills = (
+    <ul className="meta-pills" aria-label="Informations">
+      {metaParts.map((m) => (
+        <li key={m}>{m}</li>
+      ))}
+      {ratingText && (
+        <li className="is-rating" aria-label={`Note ${ratingText} sur 10`}>
+          <StarIcon size={12} />
+          {ratingText}
+        </li>
+      )}
+    </ul>
+  );
+
+  const castNames = (extras?.cast || []).slice(0, 3).map((p) => p.name);
+  const factRows = [
+    facts?.makers?.length ? [isSeries ? "Création" : "Réalisation", facts.makers.join(", ")] : null,
+    castNames.length ? ["Avec", castNames.join(", ")] : null,
+  ].filter(Boolean);
+
+  const playLabel = !playable
+    ? "Lecture indisponible"
+    : isSeries
+      ? `${isResume ? "Reprendre" : "Regarder"} l'épisode ${episode}${seasons.length > 1 ? `, saison ${season}` : ""}`
+      : "Regarder";
+
   return (
-    <main className="page">
-      <div className="container">
-        <section className={`detail-hero${sel.backdrop ? " has-backdrop" : ""}`}>
-          <div className="tint" style={{ background: sel.bg }}>
-            {sel.backdrop ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img className="tint-backdrop" src={tmdbImage(sel.backdrop, "w1280")} alt="" decoding="async" />
-            ) : (
-              sel.poster && (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={tmdbImage(sel.poster, "w500")} alt="" decoding="async" />
-              )
-            )}
-          </div>
-          <div className="tint-wash" />
+    <main className="detail">
+      <section className={`detail-stage ${isSeries ? "is-series" : "is-film"} tone-${tone}`}>
+        <div className="detail-media" aria-hidden="true" style={{ background: sel.bg }}>
+          {image && (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img key={image} src={image} alt="" decoding="async" fetchPriority="high" />
+          )}
+        </div>
+        <div className="detail-veil" aria-hidden="true" />
 
-          <div className="detail-body">
-            <div className="detail-poster" style={{ background: sel.bg }}>
-              {sel.poster && (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={sel.poster} alt={sel.title} />
-              )}
-            </div>
+        {isSeries ? (
+          <>
+            <h1 className="series-giant" style={{ "--giant": giantTitleSize(sel.title, { width: 58, height: 34, max: 15 }) }}>
+              {sel.title}
+            </h1>
 
-            <div className="detail-info">
-              <div className="chip-row">
-                <span className="chip chip-solid">{kindOf(sel)}</span>
-                {sel.year ? <span className="chip">{sel.year}</span> : null}
-                {(sel.genres || []).slice(0, 3).map((g) => (
-                  <span key={g} className="chip">{g}</span>
-                ))}
-                {sel.rating ? (
-                  <span className="rating" style={{ marginLeft: 4 }}>
-                    <StarIcon size={14} />
-                    {sel.rating.toFixed(1)}
-                  </span>
-                ) : null}
+            <div className="series-panel glass-panel">
+              <div className="series-head">
+                {metaParts.length > 0 && metaPills}
+                {sel.overview && <Synopsis key={sel.id} text={sel.overview} className="series-overview" limit={200} />}
               </div>
 
-              <h1 className="detail-title">{sel.title}</h1>
-              {sel.overview && <p className="lead">{sel.overview}</p>}
-
-              <div className="detail-controls">
-                {!playable && (
-                  <div className="notice">
-                    La lecture est indisponible pour le moment — seules les informations du titre sont affichées.
-                  </div>
-                )}
-
-                {playable && (
-                  <div className="segmented upper" role="group" aria-label="Langue de lecture">
-                    {LANG_CHOICES.map(({ id: l, label }) => (
+              <div className="season-bar">
+                {seasons.length > 1 ? (
+                  <SeasonTabs season={season}>
+                    {seasons.map((s) => (
                       <button
-                        key={l}
+                        key={s.season}
                         type="button"
-                        className={lang === l ? "active" : ""}
-                        aria-pressed={lang === l}
-                        onClick={() => onLangChange?.(l)}
+                        className={s.season === season ? "active" : ""}
+                        aria-pressed={s.season === season}
+                        onClick={() => onSelectEpisode(s.season, s.episodes[0] ?? 1)}
                       >
-                        {label}
+                        {s.season === 0 ? "Spéciaux" : `Saison ${s.season}`}
                       </button>
                     ))}
-                  </div>
+                  </SeasonTabs>
+                ) : (
+                  <span className="season-name">{seasonObj?.season === 0 ? "Spéciaux" : `Saison ${seasonObj?.season ?? season}`}</span>
                 )}
+                {seasonObj?.episodes?.length > 0 && (
+                  <span className="season-count">
+                    {seasonObj.episodes.length} épisode{seasonObj.episodes.length > 1 ? "s" : ""}
+                  </span>
+                )}
+              </div>
 
-                {playable && langNotice && <div className="notice">{langNotice}</div>}
+              <div className="ep-scroll noscroll">
+                {episodesLoading && seasons.length === 0 ? (
+                  <EpisodeListSkeleton />
+                ) : seasons.length > 0 ? (
+                  <EpisodeList
+                    seriesId={sel.id}
+                    season={seasonObj?.season ?? season}
+                    episodes={seasonObj?.episodes || []}
+                    current={episode}
+                    watched={watched}
+                    fallbackImage={sel.backdrop ? tmdbImage(sel.backdrop, "w300") : null}
+                    onSelect={(ep) => onSelectEpisode(seasonObj?.season ?? season, ep)}
+                    onPlay={(ep) => playable && onPlay(sel.id, { season: seasonObj?.season ?? season, episode: ep })}
+                  />
+                ) : (
+                  <p className="panel-note">Aucun épisode disponible pour le moment.</p>
+                )}
+              </div>
 
-                <div className="detail-actions">
-                  <button className="btn btn-primary" disabled={!playable} onClick={() => playable && onPlay(sel.id)}>
-                    <PlayIcon />
-                    {!playable
-                      ? "Lecture indisponible"
-                      : isSeries
-                        ? `${isResume ? "Reprendre" : "Lire"} S${season} · E${episode} · ${langLabel(playback.lang)}`
-                        : `Lecture · ${langLabel(playback.lang)}`}
-                  </button>
-                  <button className={`btn btn-secondary${inList ? " on" : ""}`} onClick={onToggleList}>
-                    {inList ? "✓ Dans ma liste" : (<><PlusIcon /> Ma liste</>)}
-                  </button>
-                  {extras?.trailer && (
-                    <button className="btn btn-secondary" onClick={() => setTrailerOpen(true)}>
-                      <FilmIcon />
-                      Bande-annonce
+              <div className="series-foot">
+                {playable ? (
+                  <>
+                    <LanguagePicker lang={lang} onLangChange={onLangChange} compact />
+                    <button type="button" className="btn btn-contrast series-play" onClick={() => onPlay(sel.id)}>
+                      <PlayIcon size={17} />
+                      {playLabel}
                     </button>
-                  )}
+                    <span className="series-foot-actions">
+                      <CircleActions inList={inList} onToggleList={onToggleList} trailer={extras?.trailer} onTrailer={() => setTrailerOpen(true)} />
+                    </span>
+                  </>
+                ) : (
+                  <p className="panel-note">La lecture est indisponible pour le moment.</p>
+                )}
+              </div>
+              {playable && playback.reason && <p className="lang-caption">{languageCaption(playback, true)}</p>}
+            </div>
+          </>
+        ) : (
+          <div className="film-card glass-panel">
+            <h1 className="film-title" style={{ "--title-size": cardTitleSize(sel.title) }}>
+              {sel.title}
+            </h1>
+            {metaParts.length > 0 && metaPills}
+            {facts?.tagline && <p className="film-tagline">« {facts.tagline} »</p>}
+            {sel.overview && <Synopsis key={sel.id} text={sel.overview} />}
+
+            {factRows.length > 0 && (
+              <dl className="fact-list">
+                {factRows.map(([k, v]) => (
+                  <div key={k}>
+                    <dt>{k}</dt>
+                    <dd>{v}</dd>
+                  </div>
+                ))}
+              </dl>
+            )}
+
+            <div className="film-bottom">
+              {playable ? (
+                <div className="lang-block">
+                  <span className="lang-label">Langue</span>
+                  <LanguagePicker lang={lang} onLangChange={onLangChange} />
+                  <p className="lang-caption">{languageCaption(playback, false)}</p>
                 </div>
+              ) : (
+                <p className="panel-note">La lecture est indisponible pour le moment — seules les informations du titre sont affichées.</p>
+              )}
+
+              <div className="film-actions">
+                <button type="button" className="btn btn-dark btn-grow" disabled={!playable} onClick={() => playable && onPlay(sel.id)}>
+                  <PlayIcon size={17} />
+                  {playLabel}
+                </button>
+                <CircleActions inList={inList} onToggleList={onToggleList} trailer={extras?.trailer} onTrailer={() => setTrailerOpen(true)} labeled />
               </div>
             </div>
           </div>
-        </section>
-
-        {isSeries && episodesLoading && seasons.length === 0 && (
-          <section className="section">
-            <div className="panel" aria-busy="true">
-              <div className="panel-head">
-                <h2 className="section-title">Épisodes</h2>
-                <span className="panel-status">Chargement des épisodes…</span>
-              </div>
-              <EpisodeGridSkeleton />
-            </div>
-          </section>
         )}
+      </section>
 
-        {isSeries && seasons.length > 0 && (
+      <div className="container detail-more">
+        {extras?.collection && onOpenCollection && (
           <section className="section">
-            <div className="panel">
-              <div className="panel-head">
-                <h2 className="section-title">Épisodes</h2>
-                <div className="segmented noscroll" role="group" aria-label="Saisons">
-                  {seasons.map((s) => (
-                    <button
-                      key={s.season}
-                      type="button"
-                      className={s.season === season ? "active" : ""}
-                      aria-pressed={s.season === season}
-                      onClick={() => onSelectEpisode(s.season, s.episodes[0] ?? 1)}
-                    >
-                      {s.season === 0 ? "Spéciaux" : `Saison ${s.season}`}
-                    </button>
-                  ))}
-                </div>
-              </div>
-              <EpisodeGrid
-                seriesId={sel.id}
-                season={seasonObj?.season ?? season}
-                episodes={seasonObj?.episodes || []}
-                current={episode}
-                watched={watched}
-                fallbackImage={sel.backdrop ? tmdbImage(sel.backdrop, "w780") : null}
-                onPick={(ep) => {
-                  const s = seasonObj?.season ?? season;
-                  onSelectEpisode(s, ep);
-                  if (playable) onPlay(sel.id, { season: s, episode: ep });
-                }}
-              />
-            </div>
+            <a
+              className="saga-banner"
+              href={collectionPath(extras.collection)}
+              onClick={(e) => {
+                if (!isPlainClick(e)) return;
+                e.preventDefault();
+                onOpenCollection(extras.collection.slug);
+              }}
+            >
+              <span className="saga-banner-art" aria-hidden="true">
+                {extras.collection.backdrop && (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={extras.collection.backdrop} alt="" loading="lazy" decoding="async" />
+                )}
+              </span>
+              <span className="saga-banner-text">
+                <span className="saga-banner-kicker">Fait partie de la collection</span>
+                <span className="saga-banner-name">{extras.collection.name}</span>
+              </span>
+              <span className="btn btn-light saga-banner-cta">Voir tous les films</span>
+            </a>
           </section>
         )}
 

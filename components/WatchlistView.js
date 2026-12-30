@@ -78,7 +78,7 @@ export default function WatchlistView({ items, onOpen, onPlay, onRemove }) {
             <h2>{items.length === 0 ? "Votre liste est vide" : "Aucun résultat dans cette catégorie"}</h2>
             <p>
               {items.length === 0
-                ? "Cliquez sur « Ma liste » sur la fiche d'un film ou d'une série pour l'ajouter ici."
+                ? "Touchez le bouton « + » sur la fiche d'un film ou d'une série pour l'ajouter ici."
                 : "Essayez de changer de catégorie ci-dessus."}
             </p>
           </div>

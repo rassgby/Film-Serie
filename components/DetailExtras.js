@@ -5,8 +5,8 @@ import { CloseIcon } from "./Icons";
 
 // Compléments d'une fiche (casting, bande-annonce, recommandations) — /api/extras.
 // Gardés pendant la visite : revenir sur une fiche déjà vue est instantané.
-const extrasCache = new Map(); // "type:id" → { cast, trailer, recommendations }
-const EMPTY = { cast: [], trailer: null, recommendations: [] };
+const extrasCache = new Map(); // "type:id" → { cast, trailer, recommendations, facts }
+const EMPTY = { cast: [], trailer: null, recommendations: [], facts: null, collection: null };
 
 export function useTitleExtras(id, type) {
   const key = `${type}:${id}`;

@@ -206,7 +206,7 @@ export default function SportsView({
         <div className="page-head sports-head">
           <div className="kicker sports-kicker">
             <LiveIcon size={16} />
-            Live Sport
+            Direct
             {liveCount > 0 && (
               <span className="sports-live-count">
                 <span className="live-dot" aria-hidden="true" />
@@ -214,14 +214,14 @@ export default function SportsView({
               </span>
             )}
           </div>
-          <h1 className="page-title">Sports en direct</h1>
+          <h1 className="page-title">Le direct</h1>
           <p className="page-sub">
-            Suivez les rencontres en cours, les scores en direct et les diffuseurs TV officiels (beIN Sports, Canal+, etc.).
+            Les rencontres en cours, les scores et les diffuseurs TV officiels (beIN Sports, Canal+…).
           </p>
         </div>
 
         <div className="sports-tabs-wrap">
-          <div className="segmented" role="tablist" aria-label="Section Live Sport">
+          <div className="segmented" role="tablist" aria-label="Section Direct">
             <button
               type="button"
               role="tab"
@@ -348,7 +348,7 @@ export default function SportsView({
                 ? "Aucun événement n'est en direct actuellement. Consultez tout le programme du jour."
                 : "Essayez une autre ligue ou modifiez votre recherche."}
             </p>
-            <div style={{ marginTop: 22, display: "flex", gap: 10, justifyContent: "center", flexWrap: "wrap" }}>
+            <div className="empty-actions">
               {!ok && (
                 <button type="button" className="btn btn-primary btn-sm" onClick={onRefresh}>
                   Réessayer

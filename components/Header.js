@@ -1,6 +1,6 @@
 "use client";
-import { useState } from "react";
-import { SearchIcon, MenuIcon, CloseIcon, ChevronIcon } from "./Icons";
+import { useEffect, useState } from "react";
+import { SearchIcon, MenuIcon, CloseIcon, ChevronIcon, BookmarkIcon } from "./Icons";
 import { isPlainClick } from "../lib/routes";
 
 // Vrais liens : Cmd/Ctrl+clic ou clic molette ouvrent la page dans un nouvel onglet,
@@ -21,98 +21,153 @@ function NavLink({ href, onGo, children, ...rest }) {
   );
 }
 
-export const HEADER_HEIGHT = 68;
+export const HEADER_HEIGHT = 88;
 
-export default function Header({ route, category, onNav, watchlistCount = 0, liveSportsCount = 0 }) {
+/**
+ * En-tête Seetaan : le mot-symbole à gauche, deux boutons ronds à droite (recherche, ma liste).
+ * Sur une fiche, le logo laisse la place à une pastille « ‹ Catalogue » (voir la maquette).
+ * `tone` : teinte de l'image sous l'en-tête (light | dark) — le texte passe en blanc sur une
+ * image sombre. `surface` : teinte de la page sous le haut de page (l'accueil est sombre).
+ * Une fois la page défilée, le logo et les boutons deviennent deux îlots de verre flottants,
+ * toujours visibles.
+ */
+export default function Header({
+  route,
+  category,
+  onNav,
+  onBack,
+  tone = "dark",
+  surface = "dark",
+  watchlistCount = 0,
+  liveSportsCount = 0,
+}) {
   const [menuOpen, setMenuOpen] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
+  const [pastFold, setPastFold] = useState(false);
 
-  const handleMobileNav = (target) => {
+  useEffect(() => {
+    let frame = 0;
+    const update = () => {
+      frame = 0;
+      const y = window.scrollY;
+      setScrolled(y > 24);
+      setPastFold(y > window.innerHeight * 0.72);
+    };
+    const onScroll = () => {
+      if (!frame) frame = requestAnimationFrame(update);
+    };
+    update();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      cancelAnimationFrame(frame);
+    };
+  }, []);
+
+
+  useEffect(() => setMenuOpen(false), [route, category]);
+
+  const go = (target) => {
     setMenuOpen(false);
     onNav(target);
   };
 
+  const isDetail = route === "detail";
   const links = [
-    { key: "home", href: "/", label: "Accueil", active: route === "home" },
     { key: "films", href: "/films", label: "Films", active: route === "search" && category === "Films" },
     { key: "series", href: "/series", label: "Séries", active: route === "search" && category === "Séries" },
     { key: "anime", href: "/animes", label: "Animés", active: route === "search" && category === "Animés" },
+    { key: "collections", href: "/collections", label: "Collections", active: route === "collections" || route === "collection" },
     {
       key: "sports",
       href: "/sport",
-      label: "Live Sport",
+      label: "Direct",
       active: route === "sports" || route === "sportPlayer",
       liveDot: liveSportsCount > 0,
     },
-    {
-      key: "watchlist",
-      href: "/ma-liste",
-      label: `Ma liste${watchlistCount > 0 ? ` (${watchlistCount})` : ""}`,
-      active: route === "watchlist",
-    },
   ];
+  const drawerLinks = [
+    { key: "home", href: "/", label: "Accueil", active: route === "home" },
+    ...links,
+    { key: "watchlist", href: "/ma-liste", label: "Ma liste", active: route === "watchlist" },
+  ];
+
+  const effectiveTone = menuOpen ? "dark" : scrolled && pastFold ? surface : tone;
 
   return (
     <>
-      <header className="main-header">
-        <div className="header-inner">
-          <NavLink href="/" className="brand" onGo={() => handleMobileNav("home")}>
-            <span className="brand-mark" />
-            <span className="header-logo">SMRGSTREAM</span>
-          </NavLink>
+      <header className={`site-header tone-${effectiveTone}${scrolled ? " is-scrolled" : ""}`}>
+        <div className="site-header-inner">
+          {isDetail && onBack ? (
+            <button type="button" className="glass-pill back-pill" onClick={onBack}>
+              <ChevronIcon dir="left" size={18} />
+              Catalogue
+            </button>
+          ) : (
+            <NavLink href="/" className="wordmark" aria-label="Seetaan — accueil" onGo={() => go("home")}>
+              Seetaan
+            </NavLink>
+          )}
 
-          <nav className="nav-group noscroll">
-            {links.map((l) => (
-              <NavLink
-                key={l.key}
-                href={l.href}
-                className={`nav-link${l.active ? " active" : ""}`}
-                aria-current={l.active ? "page" : undefined}
-                onGo={() => onNav(l.key)}
-              >
-                {l.liveDot && <span className="nav-live-dot" aria-hidden="true" />}
-                {l.label}
-              </NavLink>
-            ))}
-          </nav>
-
-          <div className="header-actions">
-            <NavLink href="/recherche" className="search-btn" aria-label="Rechercher" onGo={() => handleMobileNav("search")}>
-              <SearchIcon size={16} />
-              <span className="search-btn-label">Rechercher</span>
+          <div className="site-actions">
+            {!isDetail && (
+              <nav className="site-nav" aria-label="Catalogue">
+                {links.map((l) => (
+                  <NavLink
+                    key={l.key}
+                    href={l.href}
+                    className={`site-nav-link${l.active ? " active" : ""}`}
+                    aria-current={l.active ? "page" : undefined}
+                    onGo={() => go(l.key)}
+                  >
+                    {l.liveDot && <span className="live-dot" aria-hidden="true" />}
+                    {l.label}
+                  </NavLink>
+                ))}
+              </nav>
+            )}
+            <NavLink
+              href="/recherche"
+              className={`round-btn${route === "search" && category === "Tout" ? " active" : ""}`}
+              aria-label="Rechercher"
+              onGo={() => go("search")}
+            >
+              <SearchIcon size={19} />
+            </NavLink>
+            <NavLink
+              href="/ma-liste"
+              className={`round-btn${route === "watchlist" ? " active" : ""}`}
+              aria-label={`Ma liste${watchlistCount ? ` (${watchlistCount})` : ""}`}
+              onGo={() => go("watchlist")}
+            >
+              <BookmarkIcon size={18} />
+              {watchlistCount > 0 && <span className="round-badge">{watchlistCount}</span>}
             </NavLink>
             <button
-              className="mobile-menu-btn"
-              onClick={() => setMenuOpen(!menuOpen)}
+              type="button"
+              className="round-btn menu-btn"
+              onClick={() => setMenuOpen((o) => !o)}
               aria-label={menuOpen ? "Fermer le menu" : "Ouvrir le menu"}
               aria-expanded={menuOpen}
               aria-controls="mobile-drawer"
             >
-              {menuOpen ? <CloseIcon size={22} /> : <MenuIcon size={22} />}
+              {menuOpen ? <CloseIcon size={19} /> : <MenuIcon size={19} />}
             </button>
           </div>
         </div>
       </header>
 
-      <nav id="mobile-drawer" aria-label="Menu" className={`mobile-drawer ${menuOpen ? "open" : ""}`} inert={!menuOpen}>
-        {links.map((l, i) => (
+      <nav id="mobile-drawer" aria-label="Menu" className={`mobile-drawer${menuOpen ? " open" : ""}`} inert={!menuOpen}>
+        {drawerLinks.map((l) => (
           <NavLink
             key={l.key}
             href={l.href}
-            onGo={() => handleMobileNav(l.key)}
-            style={{
-              fontSize: 22,
-              fontWeight: 600,
-              letterSpacing: "-0.02em",
-              color: l.active ? "var(--ink)" : "var(--mut)",
-              padding: "16px 0",
-              borderBottom: i < links.length - 1 ? "1px solid var(--line)" : "none",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-            }}
+            className={`drawer-link${l.active ? " active" : ""}`}
+            aria-current={l.active ? "page" : undefined}
+            onGo={() => go(l.key)}
           >
-            <span style={{ display: "inline-flex", alignItems: "center", gap: 10 }}>
-              {l.liveDot && <span className="nav-live-dot" aria-hidden="true" />}
+            <span>
+              {l.liveDot && <span className="live-dot" aria-hidden="true" />}
               {l.label}
             </span>
             <ChevronIcon size={18} />

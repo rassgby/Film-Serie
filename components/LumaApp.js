@@ -8,6 +8,8 @@ import WatchlistView from "./WatchlistView";
 import PlayerView from "./PlayerView";
 import SportsView from "./SportsView";
 import SportPlayerView from "./SportPlayerView";
+import { CollectionView, CollectionsView } from "./CollectionViews";
+import { interleaveByCategory } from "../lib/collectionCategories";
 import { ACCENTS, themeVars } from "../lib/data";
 import { nextEpisodeOf } from "../lib/episodes";
 import { hasLanguage, normalizeLang } from "../lib/lang";
@@ -29,7 +31,7 @@ function firstEpisode(item) {
 }
 
 const SECTION_TITLES = { Tout: "Rechercher", Films: "Films", Séries: "Séries", Animés: "Animés" };
-const SITE_TITLE = "SMRGSTREAM";
+const SITE_TITLE = "Seetaan";
 
 // Historique du navigateur : lumaIdx compte les pages ouvertes dans l'app, pour savoir si
 // « Retour » peut revenir en arrière ou doit ouvrir la fiche (lien ouvert directement).
@@ -62,8 +64,8 @@ function writeStore(key, value) {
 // Fiche minimale d'un titre, assez pour l'afficher dans « Ma liste » ou « Reprendre »
 // après un rechargement (les épisodes d'une série sont rechargés à l'ouverture).
 function snapshot(item) {
-  const { id, tmdbId, type, title, year, poster, backdrop, isAnime, genres, overview, rating, provider, playable, languages, bg } = item;
-  return { id, tmdbId, type, title, year, poster, backdrop, isAnime, genres, overview, rating, provider, playable, languages, bg, seasons: type === "tv" ? [] : null };
+  const { id, tmdbId, type, title, year, poster, backdrop, logo, isAnime, genres, overview, rating, provider, playable, languages, bg } = item;
+  return { id, tmdbId, type, title, year, poster, backdrop, logo, isAnime, genres, overview, rating, provider, playable, languages, bg, seasons: type === "tv" ? [] : null };
 }
 
 function pushUrl(url, replace = false) {
@@ -79,6 +81,8 @@ export default function LumaApp({
   initialRoute = { route: "home" },
   initialItem = null,
   initialSports = null,
+  collections = [],
+  initialCollection = null,
 }) {
   const rootRef = useRef(null);
   const accent = ACCENTS[theme] || ACCENTS.sky;
@@ -92,7 +96,7 @@ export default function LumaApp({
         : firstEpisode(initialSel)
       : { season: 1, episode: 1 };
 
-  const [route, setRoute] = useState(initialRoute.route); // home | detail | search | watchlist | player | sports | sportPlayer
+  const [route, setRoute] = useState(initialRoute.route); // home | detail | search | watchlist | player | sports | sportPlayer | collections | collection
   const [selectedId, setSelectedId] = useState(initialSel?.id ?? catalog[0]?.id ?? null);
   const [season, setSeason] = useState(initialEp.season);
   const [episode, setEpisode] = useState(initialEp.episode);
@@ -101,6 +105,8 @@ export default function LumaApp({
   const [genre, setGenre] = useState(initialRoute.genre || "Tous");
   const [lang, setLang] = useState(() => normalizeLang(initialRoute.lang) || "vf");
   const [langFilter, setLangFilter] = useState("all"); // all | vf | vostfr
+  // Teinte de l'image plein écran de l'accueil ou de la fiche : l'en-tête s'y accorde.
+  const [heroTone, setHeroTone] = useState("dark");
 
   const changeLang = (next) => {
     const normalized = normalizeLang(next);
@@ -182,8 +188,8 @@ export default function LumaApp({
     });
   };
 
-  const toggleWatchlist = (id) => {
-    if (!inList.has(id)) rememberItem(byId.get(id));
+  const toggleWatchlist = (id, item) => {
+    if (!inList.has(id)) rememberItem(byId.get(id) || item);
     setInList((prev) => {
       const next = new Set(prev);
       next.has(id) ? next.delete(id) : next.add(id);
@@ -232,6 +238,18 @@ export default function LumaApp({
 
   // Dynamic search state
   const [extraItems, setExtraItems] = useState(() => new Map(initialItem ? [[initialItem.id, initialItem]] : []));
+
+  // Collections (sagas) : la page ouverte et celles déjà chargées (clé d'adresse ou slug → collection).
+  const [collectionKey, setCollectionKey] = useState(initialRoute.route === "collection" ? initialRoute.collection : null);
+  const [collectionCache, setCollectionCache] = useState(() => {
+    const map = new Map();
+    if (initialCollection) {
+      map.set(initialCollection.slug, initialCollection);
+      if (initialRoute.collection) map.set(initialRoute.collection, initialCollection);
+    }
+    return map;
+  });
+  const [collectionFailed, setCollectionFailed] = useState(() => new Set());
   const [apiResults, setApiResults] = useState([]);
   const [isSearching, setIsSearching] = useState(false);
 
@@ -366,6 +384,9 @@ export default function LumaApp({
       if (r.route === "sportPlayer") {
         setSelectedMatchId(r.matchId);
       }
+      if (r.route === "collection") {
+        setCollectionKey(r.collection);
+      }
       if (r.lang) {
         const normalized = normalizeLang(r.lang);
         if (normalized) setLang(normalized);
@@ -442,6 +463,45 @@ export default function LumaApp({
       .finally(() => setLoadingEpisodesId((cur) => (cur === base.id ? null : cur)));
   }, [needsEpisodes, needsLangInfo, sel]);
 
+  // Collection ouverte : chargée une fois (/api/collection), puis gardée en mémoire. En attendant,
+  // le résumé de l'index (nom, image, nombre de films) s'affiche déjà.
+  const collectionSummary = useMemo(
+    () => (collectionKey ? collections.find((c) => c.slug === collectionKey) || null : null),
+    [collections, collectionKey]
+  );
+  const loadedCollection = collectionKey ? collectionCache.get(collectionKey) || null : null;
+  const currentCollection = useMemo(() => {
+    // Le résumé de l'index apporte la catégorie (absente d'une saga ouverte par son id TMDB).
+    const c = loadedCollection ? { ...collectionSummary, ...loadedCollection } : collectionSummary;
+    if (!c) return null;
+    // Un film déjà au catalogue garde ses infos complètes (langues VF/VOSTFR, logo).
+    const parts = (c.parts || []).map((p) => {
+      const full = byId.get(p.id) ? { ...p, ...byId.get(p.id) } : p;
+      return { ...full, metaLine: metaLine(full) };
+    });
+    return { ...c, parts };
+  }, [loadedCollection, collectionSummary, byId]);
+
+  useEffect(() => {
+    if (route !== "collection" || !collectionKey || collectionCache.has(collectionKey) || collectionFailed.has(collectionKey)) return;
+    let cancelled = false;
+    fetch(`/api/collection?key=${encodeURIComponent(collectionKey)}`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (cancelled) return;
+        const c = data?.collection;
+        if (!c) {
+          setCollectionFailed((prev) => new Set(prev).add(collectionKey));
+          return;
+        }
+        setCollectionCache((prev) => new Map(prev).set(collectionKey, c).set(c.slug, c));
+      })
+      .catch(() => !cancelled && setCollectionFailed((prev) => new Set(prev).add(collectionKey)));
+    return () => {
+      cancelled = true;
+    };
+  }, [route, collectionKey, collectionCache, collectionFailed]);
+
   // L'adresse suit l'état sans créer d'entrée d'historique : frappe dans la recherche, genre,
   // épisode suivant, langue choisie, filtres sport et adresse canonique (/film/550 → /film/550-fight-club).
   useEffect(() => {
@@ -458,10 +518,11 @@ export default function LumaApp({
         sportQuery,
         matchId: selectedMatchId,
         lang: route === "detail" || route === "player" ? lang : undefined,
+        collection: loadedCollection?.slug || collectionKey,
       }),
       true
     );
-  }, [route, sel, season, episode, category, query, genre, sportLeague, sportQuery, selectedMatchId, lang]);
+  }, [route, sel, season, episode, category, query, genre, sportLeague, sportQuery, selectedMatchId, lang, loadedCollection, collectionKey]);
 
   const selectedMatch = useMemo(
     () => (selectedMatchId ? sportsData.matches.find((m) => m.id === selectedMatchId) || null : null),
@@ -470,20 +531,24 @@ export default function LumaApp({
 
   // Titre de l'onglet
   useEffect(() => {
-    let title = `${SITE_TITLE} — Streaming Films, Séries & Animés`;
+    let title = `${SITE_TITLE} — Films, séries et direct`;
     if (route === "sportPlayer") {
-      title = `${selectedMatch ? `${selectedMatch.title} — ` : ""}Live Sport — ${SITE_TITLE}`;
+      title = `${selectedMatch ? `${selectedMatch.title} — ` : ""}Direct — ${SITE_TITLE}`;
     } else if (route === "sports") {
-      title = `Live Sport — ${SITE_TITLE}`;
+      title = `Direct — ${SITE_TITLE}`;
     } else if ((route === "detail" || route === "player") && sel) {
       title = `${sel.title}${sel.year ? ` (${sel.year})` : ""} — ${SITE_TITLE}`;
     } else if (route === "search") {
       title = `${SECTION_TITLES[category] || "Rechercher"} — ${SITE_TITLE}`;
     } else if (route === "watchlist") {
       title = `Ma liste — ${SITE_TITLE}`;
+    } else if (route === "collections") {
+      title = `Collections — ${SITE_TITLE}`;
+    } else if (route === "collection" && currentCollection) {
+      title = `${currentCollection.name} — Collection — ${SITE_TITLE}`;
     }
     document.title = title;
-  }, [route, sel, category, selectedMatch]);
+  }, [route, sel, category, selectedMatch, currentCollection]);
 
   // Change de page et ajoute l'adresse à l'historique du navigateur.
   // opts : season / episode / category / genre à appliquer, replace pour ne pas empiler.
@@ -509,6 +574,8 @@ export default function LumaApp({
     const nextGenre = opts.genre ?? genre;
     const nextLeague = opts.league ?? sportLeague;
     const nextMatchId = opts.matchId ?? selectedMatchId;
+    const nextCollection = opts.collection ?? collectionKey;
+    if (opts.collection != null) setCollectionKey(opts.collection);
     if (opts.category != null) setCategory(opts.category);
     if (opts.genre != null) setGenre(opts.genre);
     if (opts.league != null) setSportLeague(opts.league);
@@ -528,6 +595,7 @@ export default function LumaApp({
         sportQuery,
         matchId: nextMatchId,
         lang: nextRoute === "detail" || nextRoute === "player" ? normalizeLang(opts.lang) || lang : undefined,
+        collection: nextCollection,
       }),
       opts.replace
     );
@@ -579,6 +647,23 @@ export default function LumaApp({
     else go(target);
   }
 
+  const openCollection = (key) => go("collection", null, null, { collection: key });
+
+  // Film d'une collection : il n'est pas forcément au catalogue, on garde l'objet complet.
+  function openTitle(id, item) {
+    go("detail", id, byId.has(id) ? null : item);
+  }
+
+  function playTitle(id, item) {
+    if (byId.has(id) || !item) {
+      handlePlay(id);
+      return;
+    }
+    rememberItem(item);
+    recordPlayback(id, 1, 1);
+    go("player", id, item, { season: 1, episode: 1 });
+  }
+
   function handleWatchMatch(match) {
     if (!match?.id) return;
     go("sportPlayer", null, null, { matchId: match.id });
@@ -591,13 +676,35 @@ export default function LumaApp({
 
   const openItem = (t) => ({ ...t, metaLine: metaLine(t) });
 
-  const heroItems = useMemo(() => {
-    return catalog
-      .filter((t) => t.isRecent || (t.year && t.year >= 2024))
-      .sort((a, b) => (b.year || 0) - (a.year || 0))
-      .slice(0, 8)
-      .map(openItem);
+  // Bandeau de l'accueil (maquette Seetaan) : quelques films, séries et animés du moment,
+  // puis les matchs en direct. Seuls les titres avec une image paysage y figurent.
+  const heroGroups = useMemo(() => {
+    const now = Date.now();
+    const byPopularity = (a, b) => (b.popularity || 0) - (a.popularity || 0);
+    const ready = (t) => t.backdrop && t.overview && (!t.releaseDate || new Date(t.releaseDate).getTime() <= now);
+    const films = catalog
+      .filter((t) => t.type === "movie" && !t.isAnime && ready(t) && (t.isTrending || t.isNowPlaying || t.isRecent))
+      .sort(byPopularity)
+      .slice(0, 7);
+    const series = catalog
+      .filter((t) => t.type === "tv" && !t.isAnime && ready(t) && (t.isTrending || t.isRecent))
+      .sort(byPopularity)
+      .slice(0, 5);
+    const animes = catalog.filter((t) => t.isAnime && ready(t)).sort(byPopularity).slice(0, 3);
+    return [
+      { label: "Films", items: films.map(openItem) },
+      { label: "Séries", items: series.map(openItem) },
+      { label: "Animés", items: animes.map(openItem) },
+    ];
   }, [catalog]);
+
+  // Matchs du bandeau : ceux en direct, sinon les prochains au programme.
+  const heroMatches = useMemo(() => {
+    const live = sportsData.matches.filter((m) => m.isLive);
+    const pool = live.length ? live : sportsData.matches.filter((m) => m.date && m.date > Date.now() - 2 * 3600 * 1000);
+    const score = (m) => (m.popular ? 2 : 0) + (m.thumbnail ? 1 : 0) + (m.teams?.home && m.teams?.away ? 1 : 0);
+    return [...pool].sort((a, b) => score(b) - score(a)).slice(0, 3);
+  }, [sportsData.matches]);
 
   const historyItems = useMemo(() => {
     return history
@@ -642,17 +749,84 @@ export default function LumaApp({
       .filter((t) => t.isRecent)
       .sort((a, b) => (b.popularity || 0) - (a.popularity || 0) || new Date(b.releaseDate || 0) - new Date(a.releaseDate || 0));
 
-    const rs = [
-      { label: "Tendances de la Semaine", items: trending.map(openItem) },
-      { label: "Nouveautés à l'Affiche", items: recentMovies.map(openItem) },
-      { label: "Séries du Mois & Nouveautés Tendance", items: recentSeries.map(openItem) },
-      { label: "Saga Spider-Man & Univers Marvel", items: spiderman.map(openItem) },
-      { label: "Animés & Animation Japonaise", items: animes.map(openItem) },
-      { label: "Films Classiques & Incontournables", items: classics.map(openItem) },
-      { label: "Séries Populaires", items: series.map(openItem) },
+    // « Parce que vous avez regardé… » : titres qui partagent le plus de genres avec le
+    // dernier titre lancé (même type et même univers animé en priorité).
+    const last = history.map((h) => byId.get(h.id)).find(Boolean);
+    let because = null;
+    if (last?.genres?.length) {
+      const wanted = new Set(last.genres);
+      const seen = new Set(history.map((h) => h.id));
+      const picks = catalog
+        .filter((t) => !seen.has(t.id) && (t.genres || []).some((g) => wanted.has(g)))
+        .map((t) => ({
+          t,
+          score:
+            (t.genres || []).filter((g) => wanted.has(g)).length * 10 +
+            (t.type === last.type ? 6 : 0) +
+            (!!t.isAnime === !!last.isAnime ? 4 : 0) +
+            Math.log10((t.popularity || 0) + 1),
+        }))
+        .sort((x, y) => y.score - x.score)
+        .slice(0, 20)
+        .map((x) => x.t);
+      if (picks.length >= 6) because = { id: "because", title: `Parce que vous avez regardé ${last.title}`, items: picks.map(openItem) };
+    }
+
+    // Rangées « humeur », construites à partir des genres TMDB (films et séries, hors animés).
+    const MOODS = [
+      { id: "mood-laugh", title: "Envie de rire", genres: ["Comédie"] },
+      { id: "mood-rush", title: "Montée d'adrénaline", genres: ["Action", "Action & Adventure"] },
+      { id: "mood-chills", title: "Frissons garantis", genres: ["Horreur", "Thriller"] },
+      { id: "mood-space", title: "La tête dans les étoiles", genres: ["Science-Fiction", "Science-Fiction & Fantastique"] },
+      { id: "mood-crime", title: "Enquêtes et mystères", genres: ["Crime", "Mystère"] },
+      { id: "mood-family", title: "Soirée en famille", genres: ["Familial", "Kids"] },
+      { id: "mood-quest", title: "Grandes aventures", genres: ["Aventure", "Fantastique"] },
+      { id: "mood-love", title: "Histoires de cœur", genres: ["Romance"] },
+      { id: "mood-true", title: "Inspiré de faits réels", genres: ["Documentaire", "Histoire"] },
     ];
+    // Un titre déjà vu dans les rangées précédentes passe en fin de rangée : chaque humeur
+    // commence par des titres différents.
+    const shownCount = new Map();
+    const markShown = (list) => list.slice(0, 8).forEach((t) => shownCount.set(t.id, (shownCount.get(t.id) || 0) + 1));
+    [trending, recentMovies, recentSeries, spiderman, animes].forEach(markShown);
+    const moods = [];
+    for (const m of MOODS) {
+      if (moods.length >= 6) break;
+      const list = catalog
+        .filter((t) => !t.isAnime && (t.genres || []).some((g) => m.genres.includes(g)))
+        .sort((a, b) => (shownCount.get(a.id) || 0) - (shownCount.get(b.id) || 0) || byPopularity(a, b));
+      if (list.length < 8) continue;
+      markShown(list);
+      moods.push({ id: m.id, title: m.title, items: list.map(openItem) });
+    }
+
+    const trendingMovies = catalog.filter((t) => t.isTrending && t.type === "movie" && !t.isAnime).sort(byPopularity);
+
+    // Mise en page de chaque section : components/HomeSections.js (rangée par défaut).
+    const rs = [
+      { id: "top10", title: "Top 10 aujourd'hui", layout: "top10", items: trending.slice(0, 10).map(openItem) },
+      because,
+      // Sagas mêlées par catégorie : super-héros, science-fiction, action, animation, horreur…
+      { id: "collections", title: "Collections", layout: "collections", items: interleaveByCategory(collections, 24) },
+      { id: "trending-movies", title: "Films tendance", category: "Films", items: trendingMovies.map(openItem) },
+      { id: "new-movies", title: "Nouveautés au cinéma", category: "Films", items: recentMovies.map(openItem) },
+      { id: "series-now", title: "Séries du moment", category: "Séries", items: recentSeries.map(openItem) },
+      {
+        id: "marvel",
+        kicker: "Collection",
+        title: "Spider-Man & l'univers Marvel",
+        blurb: "Toute la saga, des premiers films aux dernières sorties.",
+        layout: "collection",
+        items: spiderman.map(openItem),
+      },
+      { id: "anime", title: "Animés populaires", category: "Animés", items: animes.map(openItem) },
+      ...moods.slice(0, 3),
+      { id: "classics", title: "Les classiques", category: "Films", mono: true, items: classics.map(openItem) },
+      ...moods.slice(3),
+      { id: "popular-series", title: "Séries populaires", category: "Séries", items: series.map(openItem) },
+    ].filter(Boolean);
     return rs.filter((r) => r.items.length);
-  }, [catalog]);
+  }, [catalog, history, byId, collections]);
 
   // Genres disponibles pour la catégorie actuellement parcourue (Films ou Séries) — alimente
   // les pastilles de genre dans SearchView.
@@ -706,23 +880,54 @@ export default function LumaApp({
 
   return (
     <div ref={rootRef} className="app">
-      <Header
-        route={route}
-        category={category}
-        onNav={handleNav}
-        watchlistCount={inList.size}
-        liveSportsCount={sportsData.liveCount}
-      />
+      {route !== "player" && route !== "sportPlayer" && (
+        <Header
+          route={route}
+          category={category}
+          onNav={handleNav}
+          onBack={() => (historyIdx() > 0 ? window.history.back() : go("home", null, null, { replace: true }))}
+          tone={route === "home" || route === "detail" ? heroTone : "dark"}
+          surface="dark"
+          watchlistCount={inList.size}
+          liveSportsCount={sportsData.liveCount}
+        />
+      )}
 
-      {route === "home" && heroItems.length > 0 && (
+      {route === "home" && (
         <HomeView
-          heroItems={heroItems}
+          heroGroups={heroGroups}
+          liveMatches={heroMatches}
           historyItems={historyItems}
           rows={rows}
           onOpen={(id) => go("detail", id)}
           onPlay={(id) => handlePlay(id)}
           onResume={(id, s, e) => handleResume(id, s, e)}
           onRemoveHistory={removeFromHistory}
+          onWatchMatch={handleWatchMatch}
+          onOpenSports={() => go("sports")}
+          onBrowse={(cat) => go("search", null, null, { category: cat, genre: "Tous" })}
+          onNav={handleNav}
+          inList={inList}
+          onToggleList={toggleWatchlist}
+          onOpenCollection={openCollection}
+          onBrowseCollections={() => go("collections")}
+          onToneChange={setHeroTone}
+        />
+      )}
+
+      {route === "collections" && <CollectionsView collections={collections} onOpenCollection={openCollection} />}
+
+      {route === "collection" && (
+        <CollectionView
+          key={collectionKey}
+          collection={currentCollection}
+          loading={!loadedCollection && !collectionFailed.has(collectionKey)}
+          others={collections}
+          inList={inList}
+          onOpen={openTitle}
+          onPlay={playTitle}
+          onToggleList={toggleWatchlist}
+          onOpenCollection={openCollection}
         />
       )}
 
@@ -742,11 +947,13 @@ export default function LumaApp({
           }}
           lang={lang}
           onLangChange={changeLang}
+          onToneChange={setHeroTone}
           onPlay={(id, opts = {}) => {
             handlePlay(id, opts.season ?? season, opts.episode ?? episode);
           }}
           onOpen={(id, item) => go("detail", id, item)}
           onToggleList={() => toggleWatchlist(sel.id)}
+          onOpenCollection={openCollection}
         />
       )}
 
@@ -763,6 +970,12 @@ export default function LumaApp({
           results={displayedResults}
           isSearching={isSearching}
           onOpen={(id, itemObj) => go("detail", id, itemObj)}
+          onPlay={playTitle}
+          inList={inList}
+          onToggleList={toggleWatchlist}
+          collections={collections}
+          onOpenCollection={openCollection}
+          onBrowseCollections={() => go("collections")}
         />
       )}
 

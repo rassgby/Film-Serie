@@ -1,4 +1,4 @@
-import { Inter } from "next/font/google";
+import { Inter, Inter_Tight } from "next/font/google";
 import "./globals.css";
 
 const inter = Inter({
@@ -8,19 +8,27 @@ const inter = Inter({
   display: "swap",
 });
 
+// Grotesque serrée des grands titres (logo, titres géants, en-têtes de section).
+const interTight = Inter_Tight({
+  subsets: ["latin"],
+  weight: ["600", "700", "800"],
+  variable: "--font-tight",
+  display: "swap",
+});
+
 export const metadata = {
-  title: "SMRGSTREAM — Streaming Films, Séries & Animés",
-  description: "Plateforme de streaming SMRGSTREAM — Découvrez tous vos films, séries et animés préférés en haute qualité.",
+  title: "Seetaan — Films, séries et direct",
+  description: "Seetaan, le site de streaming : films, séries, animés et sport en direct.",
 };
 
 export const viewport = {
-  themeColor: "#05060b",
-  colorScheme: "dark",
+  themeColor: "#0b0c10",
+  colorScheme: "light",
 };
 
 export default function RootLayout({ children }) {
   return (
-    <html lang="fr" className={inter.variable}>
+    <html lang="fr" className={`${inter.variable} ${interTight.variable}`}>
       <head>
         <link rel="preconnect" href="https://image.tmdb.org" crossOrigin="" />
         <link rel="dns-prefetch" href="https://image.tmdb.org" />

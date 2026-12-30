@@ -43,7 +43,7 @@ function GuideEventCard({ event, hasStream, onWatch }) {
   const hasScore = event.home?.score != null || event.away?.score != null;
 
   return (
-    <article className="guide-card" style={{ background: event.bg }}>
+    <article className="guide-card">
       <div className="guide-card-head">
         <span className="guide-league">
           {event.leagueIcon && (
